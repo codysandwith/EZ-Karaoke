@@ -30,7 +30,7 @@ BUILDS = ("mp4", "mp3g", "both")                         # what a project can ma
 DEFAULTS = {"projects_directory": "<here>/Projects", "finished_karaoke_directory": "", "audio_device": "", "master_volume": 100,
             "preferred_full_vocal_split_model": "becruily_deux.ckpt", "preferred_backing_vocal_split_model": "karaoke_bs_roformer_anvuew.ckpt",
             "preferred_speech_model": "MMS_FA",
-            "title_format": "{DiscID} - {Artist} - {Title}", "default_disc_id": "", "default_build_format": "both", "minimum_title_card_time": 5, "minimum_outro_card_time": 5,
+            "title_format": "{DiscID} - {Artist} - {Title}", "default_disc_id": "", "default_build_format": "both", "default_pitch_pipe_volume": 100, "minimum_title_card_time": 5, "minimum_outro_card_time": 5,
             "projects_sort": "recent", "graphics_sort": "recent", "lyrics_sort": "closest",
             "colors": {"background": "0 0 0", "unsung": "15 15 15", "sung": "4 7 12"},
             "title_card": {"text": "^^^{title}\n\n___In the style of\n\n^^^{artist}", "mp4": "none", "mp3g": "none"},
@@ -107,7 +107,7 @@ class Settings(dict):
             if isinstance(self.get(k), dict) and isinstance(v, dict): self[k].update({a: str(b or "") for a, b in v.items()})
             elif k in self: self[k] = v if v is not None else ""
         for k in ("projects_directory", "finished_karaoke_directory", "audio_device", "default_disc_id", "preferred_full_vocal_split_model", "preferred_backing_vocal_split_model"): self[k] = str(self[k])
-        for k, low, high in (("master_volume", 0, 100), ("minimum_title_card_time", 0, 60), ("minimum_outro_card_time", 0, 60)):
+        for k, low, high in (("master_volume", 0, 100), ("default_pitch_pipe_volume", 0, 100), ("minimum_title_card_time", 0, 60), ("minimum_outro_card_time", 0, 60)):
             # true or yes in the file would pass as a number, since Python counts True as an int: ruled out first
             if isinstance(self[k], bool) or not isinstance(self[k], (int, float)): raise Stopped(f"{k} in {path} has to be a number.")
             self[k] = max(low, min(high, self[k]))

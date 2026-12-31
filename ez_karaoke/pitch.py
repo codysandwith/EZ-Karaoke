@@ -25,6 +25,12 @@ def begins(gap, first, top=0):
     return top + AT if gap is None else max(top, first - gap / 100 - LONG)
 
 
+def hit(rows, standard):
+    """What the note of the Pitch Pipe is called for sounds.make(): "pitch G#3", or "pitch G#3 60" at 60%. standard: the volume from the App Settings, for a project without its own."""
+    volume = lf.volume(rows); volume = standard if volume is None else volume
+    return f"pitch {lf.note_name(lf.pitch(rows))}" + (f" {volume:g}" if volume != 100 else "")
+
+
 def played(note):
     """The note that is heard for this one: itself, or the same one in the lowest or the highest octave that the recordings have."""
     while note < LOWEST: note += 12

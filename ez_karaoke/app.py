@@ -83,6 +83,8 @@ COLORS = [("background", "Background"), ("unsung", "Unsung"), ("sung", "Sung")]
 # the row that opens each default card, its name, and the App Settings with its contents and its minimum time
 CARDS = [("Edit Title Card", "Title Card", "title_card", "minimum_title_card_time"), ("Edit Outro Card", "Outro Card", "outro_card", "minimum_outro_card_time")]
 CARD_TIME = "Minimum Time (s)"
+VOLUMES = {"Master Volume": ("master_volume", "How loud the app plays, 0 to 100. It never changes the finished files."),
+           "Default Pitch Pipe Volume": ("default_pitch_pipe_volume", "Default Pitch Pipe Volume, 0 to 100")}
 
 SPLIT_MODELS = [("Full Vocal Split Model", "preferred_full_vocal_split_model"), ("Backing Vocal Split Model", "preferred_backing_vocal_split_model")]
 
@@ -95,22 +97,22 @@ def set_folder(settings):
 
 def app_settings(keys, settings):
     """The App Settings screen: what goes for the whole app, and what new projects start with. Every change is saved at once.
-    Left and right on Master Volume move it in steps of 5."""
+    Left and right on a volume move it in steps of 5."""
     at, opened = 0, set()
     while True:
         rows = [Row("Directories", header=True), Row("Projects Directory", settings["projects_directory"]), Row("Finished Karaoke Directory", settings["finished_karaoke_directory"] or "<Projects Directory>"),
-                Row("Audio", header=True), Row("Audio Device", settings["audio_device"] or "<System Default>"), Row("Master Volume", volume_bar(settings["master_volume"])),
+                Row("Audio", header=True), Row("Audio Device", settings["audio_device"] or "<System Default>"), Row("Master Volume", ui.volume_bar(settings["master_volume"])),
                 Row("Default Project Settings", header=True), Row("Colors", swatches(settings.colors)),
                 *(Row(name) for name, *_ in CARDS),
                 Row("Title Format", settings["title_format"]), Row("Default DiscID", quote(settings["default_disc_id"])),
-                format_row("Default Build Format", settings["default_build_format"]),
+                format_row("Default Build Format", settings["default_build_format"]), Row("Default Pitch Pipe Volume", ui.volume_bar(settings["default_pitch_pipe_volume"])),
                 Row("Default Models", header=True), *(Row(name, settings[key] or pj.NONE) for name, key in SPLIT_MODELS), Row("Speech Model", settings["preferred_speech_model"])]
-        k, at = pick(keys, "App Settings", rows, at, more=lambda at: (("left/right", "volume"),) if rows[at].label == "Master Volume" else (), use=("left", "right"), screen="App Settings", opened=opened)
+        k, at = pick(keys, "App Settings", rows, at, more=lambda at: (("left/right", "volume"),) if rows[at].label in VOLUMES else (), use=("left", "right"), screen="App Settings", opened=opened)
         if k == "\x1b": return
         name = rows[at].label
         if name == "Default Build Format": settings.set(default_build_format=next_format(settings["default_build_format"], k))
         elif k in ("left", "right"):
-            if name == "Master Volume": settings.set(master_volume=max(0, min(100, 5 * round(settings["master_volume"] / 5) + (5 if k == "right" else -5))))
+            if name in VOLUMES: settings.set(**{VOLUMES[name][0]: ui.volume_step(settings[VOLUMES[name][0]], k)})
         elif name == "Projects Directory":
             if folder := ui.pick_path(keys, "Projects Directory", "folder", settings.projects):
                 settings.set(projects_directory=settings.shown(folder))
@@ -121,7 +123,7 @@ def app_settings(keys, settings):
             if i == 0: settings.set(finished_karaoke_directory="")
             elif i == 1 and (folder := ui.pick_path(keys, "Finished Karaoke Directory", "folder", set_folder(settings))): settings.set(finished_karaoke_directory=settings.shown(folder))
         elif name == "Audio Device": guard(keys, audio_device, keys, settings)
-        elif name == "Master Volume": settings.set(master_volume=number(keys, "Master Volume", "How loud the app plays, 0 to 100. It never changes the finished files.", settings["master_volume"], 0, 100))
+        elif name in VOLUMES: key, question = VOLUMES[name]; settings.set(**{key: number(keys, name, question, settings[key], 0, 100)})
         elif name in dict(SPLIT_MODELS): guard(keys, preferred_model, keys, settings, name, dict(SPLIT_MODELS)[name])
         elif name == "Speech Model": settings.set(preferred_speech_model=pick_speech_model(keys, "Speech Model", settings["preferred_speech_model"]))
         elif name == "Title Format": guard(keys, change_title_format, keys, settings)
@@ -172,12 +174,6 @@ def pick_speech_model(keys, title, now):
     """Picking one doesn't download it."""
     names = list(SPEECH_MODELS); i = drop_down(keys, title, [(n, f"{GREEN}downloaded{OFF}" if speech.downloaded(n) else f"{YELLOW}not downloaded, {SPEECH_MODELS[n]['size']}{OFF}") for n in names], names.index(now))
     return now if i is None else names[i]
-
-
-def volume_bar(volume):
-    """The volume, 0 to 100, as a slider drawn in text: 20 places, one for each step of the arrow keys, with the percentage after it."""
-    left = round(volume / 5)            # one step of the arrow keys is one place
-    return "-" * left + "[]" + "-" * (20 - left) + f" {volume:g}%"
 
 
 def number(keys, title, question, now, low, high):

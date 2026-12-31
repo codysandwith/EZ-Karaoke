@@ -144,6 +144,17 @@ def page(width, height, title, body, keys, head=(), message=(), at=0, banner=(),
     return top + [""] * (start - len(top)) + middle + [""] * (height - start - len(middle) - len(foot)) + foot
 
 
+def volume_bar(volume):
+    """The volume, 0 to 100, as a slider drawn in text: 20 places, one for each step of the arrow keys, with the percentage after it."""
+    left = round(volume / 5)            # one step of the arrow keys is one place
+    return "-" * left + "[]" + "-" * (20 - left) + f" {volume:g}%"
+
+
+def volume_step(volume, k):
+    """The volume after left or right: the next step of 5 down or up."""
+    return max(0, min(100, 5 * round(volume / 5) + (5 if k == "right" else -5)))
+
+
 def busy(keys, text, *pairs):
     """Show this in the middle of the window while the app is at work. pairs: the keys that do something meanwhile."""
     width, height = shutil.get_terminal_size()

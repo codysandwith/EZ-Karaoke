@@ -4,7 +4,7 @@ import re
 import numpy as np
 import pytest
 import soundfile as sf
-from ez_karaoke import build, editor, lyricfile as lf, pitch, sounds
+from ez_karaoke import build, editor, lyricfile as lf, pitch, sounds, ui
 from songs import APP, CR, ESC, FIVE, REDO, UNDO, lit, look, press, start, text
 
 RATE = 44100
@@ -105,8 +105,8 @@ def test_delete_turns_it_off():
 
 
 def test_reset_turns_it_off():
-    e = on_pitch(start(SONG, cards=False)); press(e, "down", ","); assert lf.gap(e.rows) == 100
-    press(e, "down", CR); assert note(e) is None and "gap" not in text(e) and next(r[3]["gap"] for r in e.rows if r[0] == "interlude") is None
+    e = on_pitch(start(SONG, cards=False)); press(e, "down", "left", "down", ","); assert lf.gap(e.rows) == 100 and lf.volume(e.rows) == 95
+    press(e, "down", CR); assert note(e) is None and "gap" not in text(e) and next((r[3]["gap"], r[3]["volume"]) for r in e.rows if r[0] == "interlude") == (None, None)
 
 
 def test_the_file():
@@ -176,15 +176,15 @@ def test_the_note_by_itself_is_as_loud_as_in_the_song(tmp_path):
 
 # ---- the Pitch Pipe Gap
 GAPPED = SONG.replace("G#3]", "G#3 | gap 1.00]")
-def on_gap(e): on_pitch(e); press(e, "down"); assert lit(e).strip() == "Pitch Pipe Gap", lit(e); return e
+def on_gap(e): on_pitch(e); press(e, "down", "down"); assert lit(e).strip() == "Pitch Pipe Gap", lit(e); return e
 def there(e): return next(r[3]["gap"] for r in e.rows if r[0] == "interlude")
 
 
 def test_the_gap_is_only_there_with_a_note():
     e = on_pitch(start()); assert "Pitch Pipe Gap" not in look(e); press(e, "down"); assert lit(e).strip() == "Reset to default"
     press(e, "up", "right"); assert "Pitch Pipe Gap      <None> (plays at the very start)" in look(e), look(e)
-    press(e, "down", ","); assert there(e) == 100
-    press(e, "up", "del"); assert "Pitch Pipe Gap" not in look(e) and there(e) is None and "gap" not in text(e)
+    press(e, "down", "down", ","); assert there(e) == 100
+    press(e, "up", "up", "del"); assert "Pitch Pipe Gap" not in look(e) and there(e) is None and "gap" not in text(e)
     press(e, "right"); assert there(e) is None        # turned on again, it begins without one
     f = start(); press(f, "down", CR); assert "Pitch Pipe Gap" not in look(f)
 
@@ -204,9 +204,10 @@ def test_typing_the_gap(typed, got):
     e = on_gap(start(GAPPED, cards=False)); press(e, CR, *["\b"] * 6, *typed, CR); assert there(e) == got, e.message
 
 
-def test_undoing_the_note_leaves_the_cursor_on_it():
+@pytest.mark.parametrize(("downs", "name"), [(1, "Pitch Pipe Volume"), (2, "Pitch Pipe Gap")])
+def test_undoing_the_note_leaves_the_cursor_on_it(downs, name):
     """And not on the setting below, which would be Reset to default."""
-    e = on_pitch(start()); press(e, "right", "down"); assert lit(e).strip() == "Pitch Pipe Gap"
+    e = on_pitch(start()); press(e, "right", *["down"] * downs); assert lit(e).strip() == name
     press(e, UNDO); assert note(e) is None and lit(e).strip() == "Pitch Pipe"; press(e, REDO); assert note(e) == C4
 
 
@@ -272,3 +273,59 @@ def test_a_note_over_the_count_in_is_red(gap, sound, red):
 
 def test_the_count_in_of_a_later_screen_counts_only_if_it_is_there():
     e = on_gap(start(GAPPED + "\n[screen | count 2 seconds | sound click]\nthree@0:20.00\n", cards=False)); assert "over the count-in" not in look(e)
+
+
+# ---- the Pitch Pipe Volume
+SOFT = SONG.replace("G#3]", "G#3 | volume 60]")
+def on_volume(e): on_pitch(e); press(e, "down"); assert lit(e).strip() == "Pitch Pipe Volume", lit(e); return e
+def own(e): return next(r[3]["volume"] for r in e.rows if r[0] == "interlude")
+def loud(x): return np.sqrt((x ** 2).mean())
+
+
+def test_the_volume_is_only_there_with_a_note():
+    e = on_pitch(start()); assert "Pitch Pipe Volume" not in look(e)
+    press(e, "right"); assert "Pitch Pipe Volume   " + ui.volume_bar(100) in look(e) and "volume" not in text(e), look(e)
+    press(e, "down", "left"); assert own(e) == 95; press(e, "up", "del"); assert own(e) is None and "volume" not in text(e) and "Pitch Pipe Volume" not in look(e)
+    f = start(); press(f, "down", CR); assert "Pitch Pipe Volume" not in look(f)
+
+
+def test_the_keys_of_the_volume():
+    e = on_volume(start(SONG, cards=False)); assert "left/right volume" in look(e) and "DELETE" not in look(e)
+    press(e, "left", "left"); assert own(e) == 90 and "| pitch G#3 | volume 90]" in text(e) and "plays at 90%" in e.message and ui.volume_bar(90) in look(e), look(e)
+    press(e, *["right"] * 5); assert own(e) == 100; press(e, *["left"] * 25); assert own(e) == 0
+    press(e, UNDO); assert own(e) == 5
+    press(e, "p"); assert (e.audio.heard, e.audio.loud) == ([56], 5)
+    assert "DELETE use the default" in look(e); press(e, "del"); assert own(e) is None and "volume" not in text(e) and "DELETE" not in look(e)
+    press(e, "p"); assert e.audio.loud == 100
+
+
+@pytest.mark.parametrize("typed, got", [("42", 42), ("0", 0), ("100", 100), ("80%", 80), ("12,5", 12.5), ("101", 60), ("-1", 60), ("x", 60), ("", 60)])
+def test_typing_the_volume(typed, got):
+    e = on_volume(start(SOFT, cards=False)); press(e, CR, *["\b"] * 6, *typed, CR); assert own(e) == got and (got != 60 or "0 to 100" in e.message), e.message
+
+
+def test_the_default_volume():
+    """For a project without its own, also when the note is changed. Left and right start from there."""
+    app = {**APP, "default_pitch_pipe_volume": 40}; e = on_pitch(start(SONG, cards=False, app=app)); assert ui.volume_bar(40) in look(e) and "volume" not in text(e)
+    press(e, "right"); assert e.audio.loud == 40; press(e, "down", "right"); assert own(e) == 45
+    assert build.arrange(start(SONG, cards=False, app=app).project, app, "mp4", 60)[3][0][1] == "pitch G#3 40" and build.arrange(start(SOFT, cards=False, app=app).project, app, "mp4", 60)[3][0][1] == "pitch G#3 60"
+
+
+def test_the_volume_in_the_file():
+    rows, bad = lf.parse(SOFT); assert not bad and "| pitch G#3 | volume 60]" in lf.dump(rows)
+    assert all(lf.parse(SOFT.replace("volume 60", f"volume {v}"))[1] for v in ("loud", "-1", "101")) and "volume" not in lf.dump(lf.parse(SOFT.replace(" | pitch G#3", ""))[0])
+
+
+def test_the_volume_is_heard_everywhere(tmp_path):
+    """In the finished files, in the editor and with p, the note is at 60%, and the count-in and the song stay as loud as they were."""
+    count = "[screen | count 2 seconds | sound click]\none@"; song = sing(tmp_path / "s.wav", (9, None), (3, 50)); got = {}
+    for which, words in (("full", SONG), ("soft", SOFT)):
+        e = start(words.replace("one@", count), cards=False); hits = [build.arrange(e.project, APP, kind, 60)[3] for kind in ("mp4", "mp3g")]
+        assert hits[0] == hits[1] and [n for _, n in hits[0]] == [n for _, n in e.audio.extra[2]], (hits, e.audio.extra)
+        build.mix(song, tmp_path / "o.wav", 0, 0, hits[0]); a = editor.Audio(song); a.extras(0, 0, hits[0]); got[which] = [(sf.read(tmp_path / "o.wav")[0], RATE), (a.data / 32768, editor.RATE)]
+    for (x, rate), (y, _) in zip(got["full"], got["soft"]):
+        split = 3 * rate; assert loud(y[:split]) == pytest.approx(.6 * loud(x[:split]), rel=.01) and loud(x[:split]) > .01 and np.allclose(x[split:], y[split:], atol=1e-4) and loud(x[split:]) > .01
+    played = []
+    class Sound:
+        def play(s, x, rate, device): played.append(x)
+    a.sd = Sound(); a.hear(56); a.hear(56, 60); assert np.allclose(played[0] * .6, played[1], atol=1e-6)

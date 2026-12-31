@@ -9,6 +9,7 @@ preferred_speech_model: MMS_FA
 title_format: '{DiscID} - {Artist} - {Title}'
 default_disc_id: ''
 default_build_format: both
+default_pitch_pipe_volume: 100
 minimum_title_card_time: 5
 minimum_outro_card_time: 5
 projects_sort: recent

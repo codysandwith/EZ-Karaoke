@@ -19,8 +19,8 @@ def stick(rate):
 
 
 def make(name, rate):
-    """One hit, mono, -1 to 1. "pitch G#3" is that note on the Pitch Pipe."""
-    if name.startswith("pitch "): return pitch.sound(lf.read_note(name[6:]), rate)
+    """One hit, mono, -1 to 1. "pitch G#3" is that note on the Pitch Pipe, and "pitch G#3 60" is the same at 60%."""
+    if name.startswith("pitch "): _, note, *volume = name.split(); return pitch.sound(lf.read_note(note), rate) * (float(volume[0]) / 100 if volume else 1)
     t = np.arange(int(rate * 0.15)) / rate
     wave = lambda hz, fade: np.sin(2 * np.pi * hz * t) * np.exp(-t * fade)
     if name == "stick":
