@@ -12,8 +12,8 @@ def test_no_settings_file(room):
     assert "missing" in str(e.value)
 
 
-def test_folders_next_to_the_app():
-    assert pj.Settings.folder("<here>/Projects") == pj.ROOT / "Projects" and pj.Settings.shown(pj.ROOT / "Projects") == "<here>/Projects"
+def test_folders_next_to_the_settings(room, settings):
+    for text, folder in (("<here>", room), ("<here>/a/b", room / "a" / "b"), (str(room.parent), room.parent)): assert settings.folder(text) == folder and settings.written(folder) == text
 
 
 def test_change_settings(go, reload):
@@ -45,16 +45,16 @@ def test_a_title_format_that_cannot_be(room, wrong):
 
 def test_the_headers(go, settings):
     """They are all closed every time the screen opens, and stay open while it is. What is under them, in order."""
-    closed = ("?Directories ▶", "?Audio ▶", "?Default Project Settings ▶", "?Default Models ▶", "!Projects Directory", "!Master Volume", "!Colors", "!Speech Model", "!Graphics", "!Preferred")
+    closed = ("?Directories ▶", "?Audio ▶", "?Default Project Settings ▶", "?Default Models ▶", "!Data Directory", "!Master Volume", "!Colors", "!Speech Model", "!Graphics", "!Preferred")
     go(app.app_settings, *closed, "@Directories", "@Audio ▶", "@Audio Device", ESC, "?Directories ▼", "?Audio ▼", "?Default Models ▶", ESC)
     go(app.app_settings, *closed, ESC)
     class Reader:
         """Opens every header, from the last to the first, and keeps the page."""
         def __init__(s): s.steps = ["end", CR, "home", "down", "down", CR, "home", "down", CR, "home", CR, ESC]
         def wait(s, draw): s.page = plain(draw(140, 60)); return s.steps.pop(0)
-    settings.set(projects_directory="<here>/Projects")       # a long one would take two lines
+    settings.set(data_directory="x")       # a long one would take two lines
     k = Reader(); app.app_settings(k, settings)
-    names = ["Directories ▼", "Projects Directory", "Finished Karaoke Directory", "Audio ▼", "Audio Device", "Master Volume", "Default Project Settings ▼", "Colors", "Edit Title Card", "Edit Outro Card",
+    names = ["Directories ▼", "Data Directory", "Finished Karaoke Directory", "Audio ▼", "Audio Device", "Master Volume", "Default Project Settings ▼", "Colors", "Edit Title Card", "Edit Outro Card",
              "Title Format", "Default DiscID", "Default Build Format", "Default Pitch Pipe Volume", "Default Models ▼", "Full Vocal Split Model", "Backing Vocal Split Model", "Speech Model"]
     lines = [l.strip() for l in k.page.split("\n") if l.strip()][1:-1]
     assert len(lines) == len(names) and all(l.startswith(n) for l, n in zip(lines, names)), lines
@@ -73,19 +73,17 @@ def test_volume_bar():
 
 
 def test_folders(room, settings, go, reload, picks):
-    picks(room / "Done", room / "Other")
+    picks(room / "Done")
     (room / "Done").mkdir()
-    (room / "Other").mkdir()
-    go(app.app_settings, "@Directories", "?<Projects Directory>", "@Finished Karaoke Directory", "@Pick a folder", "@Projects Directory", "?stay where they are", CR, ESC)
-    assert reload()["finished_karaoke_directory"] == str(room / "Done") and settings.projects == room / "Other"
-    settings.set(projects_directory=str(room / "Projects"))
-    go(app.app_settings, "@Directories", "@Finished Karaoke Directory", "@<Projects Directory>", ESC)
+    go(app.app_settings, "@Directories", "?<Project Folder>", "@Finished Karaoke Directory", "@Pick a folder", "!<Project Folder>", ESC)
+    assert reload()["finished_karaoke_directory"] == "<here>/Done" and settings.folder("<here>/Done") == room / "Done"
+    go(app.app_settings, "@Directories", "@Finished Karaoke Directory", "@<Project Folder>", ESC)
     assert settings["finished_karaoke_directory"] == ""
 
 
 def test_default_speech_model(settings, go):
     go(app.app_settings, "@Default Models", "?Speech Model MMS_FA", "@Speech Model", "?not downloaded", "@MMS_FA", ESC)
-    assert settings["preferred_speech_model"] == "MMS_FA" and not speech.FOLDER.exists()
+    assert settings["preferred_speech_model"] == "MMS_FA" and not speech.folder().exists()
 
 
 def test_a_downloaded_speech_model_is_green_and_another_yellow(monkeypatch):
@@ -138,7 +136,7 @@ def test_text_of_the_outro_card(settings, go):
 
 def test_default_build_format(settings, reload, go, room):
     """The last of the Default Project Settings. New projects start with it, and the ones that are there keep theirs."""
-    old = pj.Project.make(room / "Projects" / "old", song="a.wav", title="Old", artist="Me")
+    old = pj.Project.make(room / "projects" / "old", song="a.wav", title="Old", artist="Me")
     assert settings["default_build_format"] == "both"
     go(app.app_settings, "@Default Project", "?Default Build Format MP4 / MP3+G / Both\n Default Pitch Pipe Volume", "left@Default Build Format", ESC); assert reload()["default_build_format"] == "mp3g"
     go(app.app_settings, "@Default Project", "left@Default Build Format", "left", ESC); assert reload()["default_build_format"] == "mp4"

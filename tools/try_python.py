@@ -31,7 +31,7 @@ WRITTEN_IN = ("EZ-Karaoke.bat", "ez_karaoke/start.sh", "ez_karaoke/setup.py", "p
 
 def run(*cmd: object) -> bool:
     """Run a program with what it prints on screen. Did it work?"""
-    return subprocess.run([str(c) for c in cmd], cwd=ROOT, env=work.ENV, check=False).returncode == 0
+    return subprocess.run([str(c) for c in cmd], cwd=ROOT, env=work.env(), check=False).returncode == 0
 
 
 def install(folder: Path) -> Path | None:

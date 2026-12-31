@@ -1,4 +1,4 @@
-"""log.txt, in the main folder: what was run, how it ended, and the details of anything that went wrong. Never leaves the computer."""
+"""log.txt, next to settings.yml: what was run, how it ended, and the details of anything that went wrong. Never leaves the computer."""
 import time
 
 from .paths import LOG

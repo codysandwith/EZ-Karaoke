@@ -5,7 +5,7 @@ import threading
 import numpy as np
 import pytest
 import soundfile as sf
-from ez_karaoke import speech, work
+from ez_karaoke import paths, speech, work
 
 PYTHON = sys.executable
 
@@ -87,10 +87,10 @@ def test_write_waits_for_a_file_that_is_held(tmp_path, monkeypatch):
 # ---- downloading the speech model
 @pytest.fixture
 def model(tmp_path, monkeypatch):
-    monkeypatch.setattr(speech, "FOLDER", tmp_path / "speech")
+    monkeypatch.setattr(paths, "MODELS", tmp_path / "models")
     monkeypatch.setitem(speech.SPEECH_MODELS["MMS_FA"], "url", (tmp_path / "far.bin").as_uri())
     (tmp_path / "far.bin").write_bytes(b"x" * 3_000_000)
-    return speech.FOLDER
+    return speech.folder()
 
 
 def test_download(model):

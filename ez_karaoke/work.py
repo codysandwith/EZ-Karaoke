@@ -3,15 +3,19 @@ import json, os, re, subprocess, sys, threading, time
 from contextlib import contextmanager
 from pathlib import Path
 
-from . import OURS, THREADS, log
-from .paths import HERE, MODELS
+from . import OURS, THREADS, log, paths
 
-ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "TORCH_HOME": str(MODELS), "PYTHONPATH": str(HERE.parent)}
+ENV = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPATH": str(paths.APP)}
 if OURS: ENV.pop(THREADS, None)         # not for other programs, such as Ultimate Vocal Remover. The parts of the app set it for themselves
 
 
 class Stopped(Exception):
     """Something cannot go on. The message is for the user."""
+
+
+def env():
+    """ENV, and where the speech model is now: the Data Directory can change while the app runs."""
+    return {**ENV, "TORCH_HOME": str(paths.MODELS)}
 
 
 @contextmanager
@@ -30,7 +34,7 @@ def clock(text):
 
 
 def part(name):
-    """The command that starts a part of the app as a program of its own, such as beats. It needs ENV, which run() gives it."""
+    """The command that starts a part of the app as a program of its own, such as beats. It needs env(), which run() gives it."""
     return sys.executable, "-m", f"ez_karaoke.{name}"
 
 
@@ -40,10 +44,10 @@ def run(*cmd, quiet=False, stop=None, **kw):
     kw["stdin"] = subprocess.DEVNULL                    # ffmpeg would take a stray Q as "stop here"
     try:
         if kw.get("capture_output"):
-            r = subprocess.run(cmd, env=ENV, check=False, **kw)
+            r = subprocess.run(cmd, env=env(), check=False, **kw)
             code, said = r.returncode, r.stderr
         else:
-            r, heard = subprocess.Popen(cmd, env=ENV, stderr=subprocess.PIPE, **kw), []
+            r, heard = subprocess.Popen(cmd, env=env(), stderr=subprocess.PIPE, **kw), []
             def listen():
                 """Runs in a thread of its own:
                 takes what the program complains about as it comes, shows it unless quiet, and keeps the last 100 pieces for the log."""

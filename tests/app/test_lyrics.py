@@ -15,8 +15,8 @@ def test_search_test_and_import(room, go, backed, database):
 
 def test_a_test_that_fails(go, backed, database):
     p = backed
-    speech.FOLDER.mkdir()
-    (speech.FOLDER / "model.pt").write_bytes(b"x")
+    speech.folder().mkdir(parents=True)
+    (speech.folder() / "model.pt").write_bytes(b"x")
     def broken(*a): raise work.Stopped("no good")
     fine, timing.score = timing.score, broken
     app.SCORES.clear()

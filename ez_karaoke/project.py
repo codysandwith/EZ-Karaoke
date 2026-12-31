@@ -17,7 +17,8 @@ import yaml
 from . import images, log, lyricfile as lf, paths
 from .browse import LYRIC_SORTS, SORTS
 from .speech import SPEECH_MODELS
-from .paths import ROOT, SETTINGS
+from .paths import DATA, SETTINGS, SETTINGS_SCHEMA
+from .setup import NEWER
 from .work import Stopped, safe, write
 
 KINDS = ["mp4", "mp3g"]
@@ -27,7 +28,7 @@ PLACE = re.compile(r"\{([^{}]*)\}")
 OLD_FORMATS = ["DiscID - Artist - Title", "Title - Artist DiscID", "Artist - Title - DiscID", "DiscID - Title - Artist", "DiscID Artist - Title",
                "Artist - Title", "Title - Artist", "Title Only", "Title - Artist - DiscID"]
 BUILDS = ("mp4", "mp3g", "both")                         # what a project can make
-DEFAULTS = {"projects_directory": "<here>/Projects", "finished_karaoke_directory": "", "audio_device": "", "master_volume": 100,
+DEFAULTS = {"schema_version": SETTINGS_SCHEMA, "data_directory": "<here>", "finished_karaoke_directory": "", "audio_device": "", "master_volume": 100,
             "preferred_full_vocal_split_model": "becruily_deux.ckpt", "preferred_backing_vocal_split_model": "karaoke_bs_roformer_anvuew.ckpt",
             "preferred_speech_model": "MMS_FA",
             "title_format": "{DiscID} - {Artist} - {Title}", "default_disc_id": "", "default_build_format": "both", "default_pitch_pipe_volume": 100, "minimum_title_card_time": 5, "minimum_outro_card_time": 5,
@@ -90,28 +91,43 @@ def load(path):
 
 # --------------------------------------------------------------- App Settings
 
+# {number: what upgrades settings.yml from that schema version to the next one}. Each gets what the file says, as a dict, and changes it.
+# When SETTINGS_SCHEMA goes up, for the same reasons as SCHEMA below, add one, and never change an old one
+SETTINGS_UPGRADES = {}
+
+
 class Settings(dict):
-    """The App Settings: a dict of what the settings file says, with the standard value for anything it leaves out."""
+    """The App Settings: a dict of what the settings file says, with the standard value for anything it leaves out.
+    Settings it doesn't know are ignored, and written back when saving: a newer version may have put them there."""
     HEAD = "# Your App Settings. Change them in the app, or here while it's closed. <here> is the folder this file is in.\n"
 
     def __init__(self, path=SETTINGS):
         """Read the settings file and check it.
-        Settings it doesn't know are dropped, numbers are kept within their range, and Stopped says what is wrong with a color or the Title Format.
-        Stopped too if the file is missing: the launcher makes it."""
+        Numbers are kept within their range, and Stopped says what is wrong with a color or the Title Format.
+        An older file is upgraded, one schema version at a time, and a copy of it is kept.
+        Stopped too if the file is newer than the app, or missing: the launcher makes it."""
         # to JSON and back makes a deep copy: changing a card or a color here never changes DEFAULTS
         super().__init__(json.loads(json.dumps(DEFAULTS)))
         self.path = path
         if not path.exists():
             raise Stopped(f"{path} is missing. Start EZ Karaoke with its launcher, which makes a new one.")
-        for k, v in load(path).items():
-            if isinstance(self.get(k), dict) and isinstance(v, dict): self[k].update({a: str(b or "") for a, b in v.items()})
+        data = load(path); was = data.get("schema_version", 1)
+        if was > SETTINGS_SCHEMA: raise Stopped(NEWER)
+        try:
+            for n in range(was, SETTINGS_SCHEMA): SETTINGS_UPGRADES[n](data); data["schema_version"] = n + 1
+        except Exception as e:
+            log.write("an upgrade failed\n" + traceback.format_exc())
+            raise Stopped(f"Cannot upgrade the App Settings, so they were left as they were: {e}\nThe details are in {log.LOG}")
+        self.other = {k: v for k, v in data.items() if k not in self}                                                   # what it doesn't know,
+        self.inside = {k: {a: b for a, b in data[k].items() if a not in v} for k, v in self.items() if isinstance(v, dict) and isinstance(data.get(k), dict)}      # and the same in a card or the colors
+        for k, v in data.items():
+            if isinstance(self.get(k), dict) and isinstance(v, dict): self[k].update({a: str(b or "") for a, b in v.items() if a in self[k]})
             elif k in self: self[k] = v if v is not None else ""
-        for k in ("projects_directory", "finished_karaoke_directory", "audio_device", "default_disc_id", "preferred_full_vocal_split_model", "preferred_backing_vocal_split_model"): self[k] = str(self[k])
+        for k in ("data_directory", "finished_karaoke_directory", "audio_device", "default_disc_id", "preferred_full_vocal_split_model", "preferred_backing_vocal_split_model"): self[k] = str(self[k])
         for k, low, high in (("master_volume", 0, 100), ("default_pitch_pipe_volume", 0, 100), ("minimum_title_card_time", 0, 60), ("minimum_outro_card_time", 0, 60)):
             # true or yes in the file would pass as a number, since Python counts True as an int: ruled out first
             if isinstance(self[k], bool) or not isinstance(self[k], (int, float)): raise Stopped(f"{k} in {path} has to be a number.")
             self[k] = max(low, min(high, self[k]))
-        self["colors"] = {k: self["colors"][k] for k in DEFAULTS["colors"]}
         for text in self["colors"].values(): rgb(text, path)
         self["title_format"] = str(self["title_format"]).strip() or DEFAULTS["title_format"]
         if self["title_format"] in OLD_FORMATS: self["title_format"] = re.sub("DiscID|Artist|Title", r"{\g<0>}", self["title_format"].replace("Title Only", "Title"))
@@ -121,25 +137,27 @@ class Settings(dict):
         for k, sorts in (("projects_sort", SORTS), ("graphics_sort", SORTS), ("lyrics_sort", LYRIC_SORTS)):
             if self[k] not in list(sorts): self[k] = DEFAULTS[k]
         if self["default_build_format"] not in BUILDS: self["default_build_format"] = DEFAULTS["default_build_format"]
-        if not self["projects_directory"]: self["projects_directory"] = DEFAULTS["projects_directory"]
+        if not self["data_directory"]: self["data_directory"] = DEFAULTS["data_directory"]
+        if was < SETTINGS_SCHEMA:                       # it can all be read, so now the file changes too
+            kept, n = path.with_name(f"{path.stem} before upgrading{path.suffix}"), 2
+            while kept.exists(): kept = path.with_name(f"{path.stem} before upgrading {n}{path.suffix}"); n += 1
+            shutil.copy2(path, kept); self.set(); log.write(f"upgraded the App Settings from schema version {was} to {SETTINGS_SCHEMA}. As they were: {kept}")
 
     def set(self, **new):
         """Change settings, and write the file right away."""
         self.update(new)
-        write(self.path, dump(dict(self), self.HEAD))
+        write(self.path, dump({**{k: {**v, **self.inside.get(k, {})} if isinstance(v, dict) else v for k, v in self.items()}, **self.other}, self.HEAD))
 
-    @staticmethod
-    def folder(text):
+    def folder(self, text):
         """A folder as it is written in the settings -> its path.
-        <here> at the start stands for the folder EZ Karaoke is in, and ~ for the home folder."""
+        <here> at the start stands for the folder the settings file is in, and ~ for the home folder."""
         # the replacement is a function: given as text, the backslashes of a Windows path would be read as escapes
-        return Path(re.sub(r"^<here>", lambda _: str(ROOT), text)).expanduser()
+        return Path(re.sub(r"^<here>", lambda _: str(self.path.parent), text)).expanduser()
 
-    @staticmethod
-    def shown(folder):
+    def written(self, folder):
         """The other way around: a folder as it is written in the settings."""
-        folder = Path(folder)
-        return "<here>/" + folder.relative_to(ROOT).as_posix() if ROOT in folder.parents else str(folder)
+        folder, here = Path(folder), self.path.parent
+        return "<here>" if folder == here else "<here>/" + folder.relative_to(here).as_posix() if here in folder.parents else str(folder)
 
     @property
     def colors(self):
@@ -147,9 +165,70 @@ class Settings(dict):
         return {k: rgb(text, self.path) for k, text in self["colors"].items()}
 
     @property
+    def data(self):
+        """The Data Directory, as a path: where the graphics, the speech model and the projects are."""
+        return self.folder(self["data_directory"])
+
+    @property
     def projects(self):
-        """The Projects Directory, as a path."""
-        return self.folder(self["projects_directory"])
+        """The folder with the projects, as a path."""
+        return self.data / "projects"
+
+
+# ------------------------------------------------------------- Data Directory
+
+def holds(folder):
+    """Which of the folders of a Data Directory are in this folder, with something in them."""
+    return [n for n in DATA if (folder / n).is_dir() and any((folder / n).iterdir())]
+
+
+def check_data(settings, to):
+    """Stop if a folder cannot be the Data Directory, because it is inside the old one's graphics, models or projects."""
+    if inside := [n for n in DATA if (settings.data / n).resolve() in (to.resolve(), *to.resolve().parents)]:
+        raise Stopped(f"The Data Directory cannot be inside its own {inside[0]} folder. Pick another one.\n{to}")
+
+
+def use_data(settings, to):
+    """Use another folder as the Data Directory from now on. What is in the old one stays there."""
+    check_data(settings, to); old = settings.data
+    settings.set(data_directory=settings.written(to)); paths.use(settings.data); log.write(f"the Data Directory was {old}, and is now {to}")
+
+
+def sizes(folder):
+    """{every file in a folder: its size}"""
+    return {f.relative_to(folder): f.stat().st_size for f in folder.rglob("*") if f.is_file()}
+
+
+def move_data(settings, to, tell):
+    """Move everything in the Data Directory to another folder, and use that from now on. All of it or none of it: when something goes wrong, it all stays where it was.
+    To another drive it is copied, and the original only goes when all of the copy is there. tell(percent) is called as that goes.
+    Returns the folders that couldn't be removed after that. Stopped if one of the folders is there already."""
+    old, names, was, moved = settings.data, holds(settings.data), settings["data_directory"], []
+    check_data(settings, to)
+    if taken := [n for n in holds(to) if n in names]: raise Stopped(f"There is something in {to / taken[0]} already.")
+    temp = to / f".new-{time.time_ns()}"; far = [n for n in names if (old / n).stat().st_dev != to.stat().st_dev]
+    there = {n: sizes(old / n) for n in far}; whole, done = sum(sum(s.values()) for s in there.values()), 0
+    if whole > shutil.disk_usage(to).free: raise Stopped(f"There isn't enough room in {to}. It takes {whole / 1e9:.1f} GB.")
+    def copy(a, b):
+        """One file, and then how far along it is."""
+        nonlocal done
+        shutil.copy2(a, b); done += os.path.getsize(b); tell(100 * done // max(whole, 1)); return b
+    try:
+        for n in far:
+            shutil.copytree(old / n, temp / n, copy_function=copy)
+            if sizes(temp / n) != there[n]: raise OSError(f"the copy of {n} isn't complete")
+        for n in names:
+            if (to / n).exists(): (to / n).rmdir()       # there, but empty: Windows doesn't replace it
+            os.replace((temp if n in far else old) / n, to / n); moved.append(n)
+        use_data(settings, to)
+    except BaseException as e:
+        for n in moved: os.replace(to / n, (temp if n in far else old) / n)
+        settings["data_directory"] = was; shutil.rmtree(temp, ignore_errors=True)
+        if isinstance(e, OSError): raise Stopped(f"Cannot move it, so everything is still in {old}. Is something in it open?\n{e}")
+        raise
+    shutil.rmtree(temp, ignore_errors=True)
+    for n in far: remove(old / n)
+    return [old / n for n in far if (old / n).exists()]
 
 
 # ------------------------------------------------------------------- graphics
@@ -244,7 +323,7 @@ SCHEMA = 1                  # how projects are stored now: the number after ez_k
 # {number: what upgrades a project from that number to the next one}. Each gets the project's folder and what its project.yml says, and changes both.
 # project.yml is written after it, with the new number. Add one whenever SCHEMA goes up, and never change an old one
 UPGRADES = {}
-KEPT = "Before upgrading"   # the folder in the Projects Directory where projects stay as they were before an upgrade. Not listed, but they can be imported
+KEPT = "Before upgrading"   # the folder next to the projects where they stay as they were before an upgrade. Not listed, but they can be imported
 
 
 class Project:
@@ -471,7 +550,7 @@ class Project:
 
 
 def projects(settings):
-    """Every project in the Projects Directory, the most recently worked on first."""
+    """Every project in the Data Directory, the most recently worked on first."""
     out = []
     for d in settings.projects.iterdir() if settings.projects.is_dir() else []:
         if (d / Project.FILE).exists() and not d.name.startswith("."):
@@ -505,7 +584,7 @@ def upgrade(folder):
 
 
 def keep(home, folder):
-    """Where a project stays as it was before an upgrade: a folder with its name in the Projects Directory's KEPT, that isn't there yet."""
+    """Where a project stays as it was before an upgrade: a folder with its name in KEPT, next to the projects, that isn't there yet."""
     base = home / KEPT / folder.name; to, n = base, 2
     while to.exists(): to = base.with_name(f"{base.name} {n}"); n += 1
     to.parent.mkdir(exist_ok=True); return to
@@ -529,7 +608,7 @@ def current(project):
 
 
 def free_folder(settings, artist, title):
-    """A folder in the Projects Directory that isn't there yet, named after the song:
+    """A folder next to the other projects that isn't there yet, named after the song:
     Artist - Title, with 2, 3 and so on behind it if that is taken. It isn't made."""
     base = settings.projects / safe(f"{artist} - {title}"); folder, n = base, 2
     while folder.exists(): folder = base.with_name(f"{base.name} {n}"); n += 1
@@ -566,31 +645,36 @@ def replace(settings, old, temp):
 
 
 def delete(settings, project):
-    """Only ever a project's folder, inside the Projects Directory. All of it or none of it: on Windows, while something in it is open, it stays whole.
+    """Only ever a project's folder, inside the Data Directory's projects. All of it or none of it: on Windows, while something in it is open, it stays whole.
     Read-only and locked files go too. If something is left all the same, the log says where."""
     folder = project.folder.resolve()
-    if folder.parent != settings.projects.resolve() or not Project.there(folder): raise Stopped(f"{folder} is not in the Projects Directory.")
+    if folder.parent != settings.projects.resolve() or not Project.there(folder): raise Stopped(f"{folder} is not in {settings.projects}.")
     gone = folder.with_name(f".gone-{time.time_ns()}")    # a hidden name first: that works for the whole folder or not at all
     for tries in range(4):                              # a virus scanner or a sync program may hold on to something for a moment
         try: os.replace(folder, gone); break
         except OSError as e:
             if tries == 3: raise Stopped(f"Cannot delete it. Is something in it open?\n{e}")
             time.sleep(.25)
-    for d, dirs, files in os.walk(gone):                # a read-only or locked file would stay behind, without a word
+    remove(gone)
+    if gone.exists(): log.write(f"a project was deleted, but not all of it could be removed: {gone}")
+
+
+def remove(folder):
+    """Delete a folder, with its read-only and locked files. What cannot go stays behind, without a word."""
+    for d, dirs, files in os.walk(folder):              # a read-only or locked file would stay
         for f in dirs + files:
             for unlock in (lambda x: os.chflags(x, 0), lambda x: os.chmod(x, 0o700)):       # a Mac's lock first: chmod fails on a locked file. Windows and Linux have no chflags
                 try: unlock(os.path.join(d, f))
                 except (OSError, AttributeError): pass
-    shutil.rmtree(gone, ignore_errors=True)
-    if gone.exists(): log.write(f"a project was deleted, but not all of it could be removed: {gone}")
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 def bring_in(settings, project, move, about, instead_of=None):
-    """Copy or move a project into the Projects Directory. An older one is upgraded on the way, before anything is replaced.
+    """Copy or move a project into the Data Directory. An older one is upgraded on the way, before anything is replaced.
     If it's moved, the original is then kept as it was. Stopped if the project is newer than the app."""
     check_schema(project); old = project.schema != SCHEMA
     source, home = project.folder.resolve(), settings.projects.resolve()
-    if source == home or source in home.parents: raise Stopped("The Projects Directory is inside that folder, so it cannot be copied into it.")
+    if source == home or source in home.parents: raise Stopped(f"{home} is inside that folder, so it cannot be copied into it.")
     home.mkdir(parents=True, exist_ok=True); temp = home / f".new-{time.time_ns()}"
     try: shutil.copytree(source, temp)
     except (OSError, shutil.Error) as e:

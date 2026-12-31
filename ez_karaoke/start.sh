@@ -3,7 +3,9 @@
 cd "$(dirname "$0")/.." || exit 1
 for p in python3 python3.14 python3.13 python3.12 python3.11 python3.10 python; do
     if "$p" -c 'import sys; sys.exit(not (3, 10) <= sys.version_info[:2] <= (3, 14))' 2>/dev/null; then
-        "$p" -B -m ez_karaoke.setup && exec .venv/bin/python -B -m ez_karaoke "$@"
+        # the same rule as in paths.py: next to the launchers if settings.yml is, and else in the home folder
+        own="$HOME/EZ Karaoke"; [ -e settings.yml ] && own=.
+        "$p" -B -m ez_karaoke.setup && exec "$own/.venv/bin/python" -B -m ez_karaoke "$@"
         exit 1
     fi
 done

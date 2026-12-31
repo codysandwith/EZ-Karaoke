@@ -1,5 +1,6 @@
 # The App Settings everyone starts with. Don't change these: your own are in settings.yml, which the launcher makes from this file.
-projects_directory: <here>/Projects
+schema_version: 1
+data_directory: <here>
 finished_karaoke_directory: ''
 audio_device: ''
 master_volume: 100
