@@ -19,6 +19,7 @@ join() puts the two together and split() takes them apart. Together, a song is a
                          [screen | pin Chorus1 +1:02.50 | before ...] its words and times are those of the screen called Chorus1, that much
                          later (or earlier, with -). before: what it had itself, to go back to. pinned() brings the words over
     ("note", text)       # anything
+A setting this version doesn't know, on a card or a screen, is ignored and written back as it was: a newer version may have put it there.
 """
 import difflib, re
 
@@ -98,8 +99,8 @@ def unescape(text):
     return tidy(re.sub(r"\\(.)", lambda m: "\n" if m[1] == "n" else m[1], text))
 
 
-PLAIN = {"name": "", "appears": None, "count": 0, "unit": "beats", "sound": "none", "pin": "", "offset": 0, "before": ""}      # a screen nobody changed
-CARD = {"mp4": "none", "mp3g": "none", "until": None, "pitch": None, "gap": None, "volume": None, "kind": ""}            # a picture is the name of a graphic. pitch, gap and volume: see pitch(), gap() and volume(). kind: see place_kinds()
+PLAIN = {"name": "", "appears": None, "count": 0, "unit": "beats", "sound": "none", "pin": "", "offset": 0, "before": "", "other": ()}      # a screen nobody changed
+CARD = {"mp4": "none", "mp3g": "none", "until": None, "pitch": None, "gap": None, "volume": None, "kind": "", "other": ()}            # a picture is the name of a graphic. other: the settings this version doesn't know, as they are written. pitch, gap and volume: see pitch(), gap() and volume(). kind: see place_kinds()
 
 
 HIDDEN = {"%": "%25", "|": "%7C", "[": "%5B", "]": "%5D", "\n": "%0A"}      # these would end the setting or the line
@@ -122,40 +123,42 @@ def interlude(text, time, **settings):
 
 
 def read_settings(base, written):
-    """Returns (settings, what couldn't be understood)."""
-    out, bad = dict(base), []
+    """The settings of a card or a screen, from what is written after its first |. base: CARD or PLAIN. What isn't understood goes in "other"."""
+    out, other = dict(base), []
     for bit in filter(None, (b.strip() for b in written.split("|"))):
         key, _, value = bit.partition(" ")
         value = value.strip()
         count = re.fullmatch(r"(\d+) (beats|seconds)|none", value) if key == "count" else None
         until = re.fullmatch(r"(\d+):(\d+(?:\.\d+)?)", value) if key in ("until", "appears") else None
-        if count:
+        if bit in ("title", "outro"):
+            pass                                        # from before the place decided that
+        elif key not in base:
+            other.append(bit)
+        elif count:
             out["count"], out["unit"] = (int(count[1]), count[2]) if count[1] else (0, "beats")
         elif until:
             out[key] = cs(until[1], until[2])
         elif key in ("mp4", "mp3g") and value:
             out[key] = value
-        elif key == "pitch" and "pitch" in base and read_note(value) is not None:
+        elif key == "pitch" and read_note(value) is not None:
             out["pitch"] = read_note(value)
-        elif key == "gap" and "gap" in base and re.fullmatch(r"\d+(\.\d+)?", value):
+        elif key == "gap" and re.fullmatch(r"\d+(\.\d+)?", value):
             out["gap"] = round(float(value) * 100)
-        elif key == "volume" and "volume" in base and re.fullmatch(r"\d+(\.\d+)?", value) and float(value) <= 100:
+        elif key == "volume" and re.fullmatch(r"\d+(\.\d+)?", value) and float(value) <= 100:
             out["volume"] = float(value)
-        elif bit in ("title", "outro"):
-            pass                                        # from before the place decided that
-        elif key == "name" and "name" in base and value:
+        elif key == "name" and value:
             out["name"] = value
         elif key == "sound" and value == "beep":        # older files: the stick took its place
             out["sound"] = "stick"
         elif key == "sound" and value in SOUNDS:
             out["sound"] = value
-        elif key == "pin" and "pin" in base and (m := re.fullmatch(r"(.+) ([+-])(\d+):(\d+(?:\.\d+)?)", value)):
+        elif key == "pin" and (m := re.fullmatch(r"(.+) ([+-])(\d+):(\d+(?:\.\d+)?)", value)):
             out["pin"], out["offset"] = m[1], cs(m[3], m[4]) * (-1 if m[2] == "-" else 1)
-        elif key == "before" and "pin" in base and value:
+        elif key == "before" and value:
             out["before"] = value
         else:
-            bad.append(bit)
-    return out, bad
+            other.append(bit)
+    return {**out, "other": tuple(other)}
 
 
 def write_interlude(row):
@@ -170,7 +173,7 @@ def write_interlude(row):
         out.append(f"pitch {note_name(s['pitch'])}")
         if s["gap"] is not None: out.append(f"gap {s['gap'] / 100:.2f}")
         if s["volume"] is not None: out.append(f"volume {s['volume']:g}")
-    return "[" + " | ".join(out) + "]"
+    return "[" + " | ".join([*out, *s["other"]]) + "]"
 
 
 def silent(row):
@@ -179,7 +182,7 @@ def silent(row):
 
 
 def parse(text):
-    """Returns (rows, problems). A word without a time gets None."""
+    """Returns (rows, problems): words without a time, which get None, and words that are earlier than the one before."""
     rows, problems, before = [], [], 0
     for n, row in enumerate(text.lstrip("\ufeff").splitlines(), 1):
         row = row.strip()
@@ -189,13 +192,9 @@ def parse(text):
         elif not row:
             rows.append(("blank",))
         elif m := SCREEN.fullmatch(row):
-            settings, bad = read_settings(PLAIN, m[1])
-            problems += [f"line {n}: don't understand '{b}'" for b in bad]
-            rows.append(("screen", {k: settings[k] for k in PLAIN}))
+            rows.append(("screen", read_settings(PLAIN, m[1])))
         elif card:
-            settings, bad = read_settings(CARD, card[4])
-            problems += [f"line {n}: don't understand '{b}'" for b in bad]
-            rows.append(("interlude", unescape(card[1]), cs(card[2], card[3]), settings))
+            rows.append(("interlude", unescape(card[1]), cs(card[2], card[3]), read_settings(CARD, card[4])))
         else:
             words = []
             for token in row.split():
@@ -230,7 +229,7 @@ def dump(rows):
                                         + [f"count {s['count']} {s['unit']}"] * bool(s["count"])
                                         + [f"sound {s['sound']}"] * (s["sound"] != "none")
                                         + [f"pin {s['pin']} {'-' if s['offset'] < 0 else '+'}{clock(abs(s['offset']))}"] * bool(s["pin"])
-                                        + [f"before {s['before']}"] * bool(s["before"])) + "]")
+                                        + [f"before {s['before']}"] * bool(s["before"]) + list(s["other"])) + "]")
         elif r[0] == "note":
             out.append(r[1])
         elif out and out[-1]:                           # never two blank lines in a row
@@ -607,7 +606,7 @@ def read_screens(text):
         row = row.strip()
         if row.startswith("#"): continue
         if not row: starts = True
-        elif m := SCREEN.fullmatch(row): settings = {k: v for k, v in read_settings(PLAIN, m[1])[0].items() if k in PLAIN}
+        elif m := SCREEN.fullmatch(row): settings = read_settings(PLAIN, m[1])
         else:
             size = marks(row.split()[0])
             breaks[len(words)] = (1 + starts, settings, size)
@@ -616,21 +615,20 @@ def read_screens(text):
 
 
 def read_words(text):
-    """The text of words.txt -> ([("word", word) or a card or a note], problems)."""
-    rows, problems = parse(text)
+    """The text of words.txt -> [("word", word) or a card or a note]."""
     out = []
-    for r in rows:
+    for r in parse(text)[0]:
         if r[0] == "line":
             for w in r[1]:
                 w[0][0] = bare(w[0][0]); out.append(("word", w))
         elif r[0] == "interlude" or r[0] == "note" and r[1] not in WORDS_HEAD:
             out.append(r)
-    return out, problems
+    return out
 
 
 def join(words_text, screens_text):
     """The rows of a song. Drift if the two don't have the same words."""
-    things, (there, breaks) = read_words(words_text)[0], read_screens(screens_text)
+    things, (there, breaks) = read_words(words_text), read_screens(screens_text)
     wanted = [whole(x[1]) for x in things if x[0] == "word"]
     for i in range(max(len(there), len(wanted))):
         a, b = there[i] if i < len(there) else None, wanted[i] if i < len(wanted) else None

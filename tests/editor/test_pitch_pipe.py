@@ -111,7 +111,7 @@ def test_reset_turns_it_off():
 
 def test_the_file():
     rows, bad = lf.parse(SONG); assert not bad and "| pitch G#3]" in lf.dump(rows)
-    assert lf.parse(SONG.replace("G#3", "H9"))[1] and lf.parse(SONG.replace("G#3", "E#3"))[1]
+    assert all(lf.pitch(lf.parse(SONG.replace("G#3", n))[0]) is None for n in ("H9", "E#3"))
 
 
 def test_the_reasons_for_the_silence_fit():
@@ -213,7 +213,7 @@ def test_undoing_the_note_leaves_the_cursor_on_it(downs, name):
 
 def test_the_gap_in_the_file():
     rows, bad = lf.parse(GAPPED); assert not bad and "| pitch G#3 | gap 1.00]" in lf.dump(rows)
-    assert lf.parse(GAPPED.replace("1.00", "soon"))[1] and lf.parse(GAPPED.replace("1.00", "-1"))[1]
+    assert all(lf.gap(lf.parse(GAPPED.replace("1.00", v))[0]) is None for v in ("soon", "-1"))
     assert "gap" not in lf.dump(lf.parse(GAPPED.replace(" | pitch G#3", ""))[0])
 
 
@@ -313,7 +313,7 @@ def test_the_default_volume():
 
 def test_the_volume_in_the_file():
     rows, bad = lf.parse(SOFT); assert not bad and "| pitch G#3 | volume 60]" in lf.dump(rows)
-    assert all(lf.parse(SOFT.replace("volume 60", f"volume {v}"))[1] for v in ("loud", "-1", "101")) and "volume" not in lf.dump(lf.parse(SOFT.replace(" | pitch G#3", ""))[0])
+    assert all(lf.volume(lf.parse(SOFT.replace("volume 60", f"volume {v}"))[0]) is None for v in ("loud", "-1", "101")) and "volume" not in lf.dump(lf.parse(SOFT.replace(" | pitch G#3", ""))[0])
 
 
 def test_the_volume_is_heard_everywhere(tmp_path):

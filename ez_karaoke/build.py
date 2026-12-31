@@ -16,8 +16,6 @@ def stamp(t):
 def rows_of(project, kind):
     """The song, from the files."""
     lyrics = project.lyrics; words, screens = lyrics.read(); name = project.screens(kind)
-    problems = lf.read_words(words)[1]
-    if problems: raise Stopped(f"Fix these in {lyrics.words}:\n  " + "\n  ".join(problems[:10]))
     try: return lf.pinned(lf.join(words, screens[name]))
     except lf.Drift as e: raise Stopped(f"\"{name}\" doesn't match the words. {e}")
 
