@@ -20,7 +20,7 @@ ez-karaoke = "ez_karaoke.__main__:installed"
 
 [tool.setuptools]
 packages = ["ez_karaoke"]
-package-data = { ez_karaoke = ["settings.default.yml", "banner.txt", "stick.wav", "pitch_pipe/*.flac"] }
+package-data = { ez_karaoke = ["settings.default.yml", "banner.txt", "python.txt", "stick.wav", "pitch_pipe/*.flac"] }
 license-files = ["LICENSE"]
 
 [tool.setuptools.dynamic]
@@ -52,6 +52,6 @@ ignore = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = [".", "tools", "tests/editor", "tests/app"]     # where the tests find the app and what they share
+pythonpath = [".", "tools", "tests", "tests/editor", "tests/app"]     # where the tests find the app and what they share
 addopts = "--import-mode=importlib -q -p no:cacheprovider"
 tmp_path_retention_count = 1

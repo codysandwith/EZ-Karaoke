@@ -27,10 +27,13 @@ NAME = "EZ-Karaoke"
 
 # For working on the app, not for using it.
 LEFT_OUT = (".gitattributes", ".gitignore", "CLAUDE.md", "PLAN.md", "ISSUES.md", "pyproject.toml", "requirements-dev.txt", "EZ-Karaoke.sh")     # the last one is the Linux launcher: there is no release for Linux
-LEFT_OUT_FOLDERS = ("tools/", "tests/", ".github/")
+LEFT_OUT_FOLDERS = ("tools/", "tests/", ".github/", "launcher/")
+ICON = "launcher/icon licenses.txt"     # the only thing from that folder that goes in: the .exe has the icon in it
 # The launchers: each package only gets the ones for its own systems.
-WINDOWS_ONLY = ("EZ-Karaoke.bat",)
-UNIX_ONLY = ("EZ-Karaoke.command", "ez_karaoke/start.sh")
+WINDOWS_ONLY = ("EZ-Karaoke.exe",)
+UNIX_ONLY = ("EZ-Karaoke.command",)
+# Everything else goes in the folder app, which an update replaces as a whole.
+MAIN = (*WINDOWS_ONLY, *UNIX_ONLY, "README.md", "LICENSE")
 
 
 def git(*args: str) -> bytes:
@@ -41,20 +44,23 @@ def git(*args: str) -> bytes:
 def wanted(path: str, system: str) -> bool:
     """Does this committed file belong in the package for this system ("windows" or "unix")?"""
     name = path.rsplit("/", 1)[-1]
+    if path == ICON: return True
     if path in LEFT_OUT or path.startswith(LEFT_OUT_FOLDERS) or name.startswith("test_"):
         return False
     return path not in (UNIX_ONLY if system == "windows" else WINDOWS_ONLY)
 
 
+def place(path: str) -> str:
+    """Where a committed file is in the package."""
+    return path if path in MAIN else "app/" + (path.rsplit("/", 1)[-1] if path == ICON else path)
+
+
 def contents(system: str, commit: str = "HEAD") -> dict[str, bytes]:
-    """Every file of the package for this system, by its path: as committed, with the line ends that system needs."""
+    """Every file of the package for this system, by its path in there, as committed."""
     out = {}
     for path in sorted(git("ls-tree", "-r", "--name-only", "-z", commit).decode("utf-8").split("\0")):
         if path and wanted(path, system):
-            data = git("show", f"{commit}:{path}")
-            if path.endswith(".bat"):  # cmd.exe misreads a .bat with Unix line ends; everything else is fine with them
-                data = data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
-            out[path] = data
+            out[place(path)] = git("show", f"{commit}:{path}")
     return out
 
 
@@ -84,12 +90,11 @@ def as_tar_gz(files: dict[str, bytes], top: str, when: int) -> bytes:
 
 
 def packages(commit: str = "HEAD") -> dict[str, bytes]:
-    """Both packages of this commit, by file name."""
+    """Both packages of this commit, by file name. The folder in it has no version in its name: updates are done in that folder."""
     version = git("show", f"{commit}:VERSION").decode("ascii").strip()
     when = int(git("log", "-1", "--format=%ct", commit))
-    top = f"{NAME}-{version}"
-    return {f"{top}-windows.zip": as_zip(contents("windows", commit), top, when),
-            f"{top}-mac.tar.gz": as_tar_gz(contents("unix", commit), top, when)}
+    return {f"{NAME}-{version}-windows.zip": as_zip(contents("windows", commit), NAME, when),
+            f"{NAME}-{version}-mac.tar.gz": as_tar_gz(contents("unix", commit), NAME, when)}
 
 
 def main() -> int:

@@ -1,3 +1,5 @@
 *.sh text eol=lf
 *.command text eol=lf
-*.bat text eol=crlf
+ez_karaoke/python.txt text eol=lf
+*.exe binary
+*.ico binary

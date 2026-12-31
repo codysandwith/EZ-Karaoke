@@ -1,14 +1,11 @@
-"""Where everything of the user's is: in the home folder, whatever folder the app is in, or next to the launchers when there is a settings.yml there.
-The real launchers are run too, with a stand-in for the app."""
-import os
-import shutil
-import subprocess
+"""Where everything of the user's is: in the home folder, whatever folder the app is in, or next to the launcher when there is a settings.yml there.
+The real launcher is run too, with a stand-in for the app: see also test_launcher.py."""
 import sys
 import venv
 from pathlib import Path
 
-import package
 import pytest
+from launching import launcher, start, unpack
 
 SHOW = "from ez_karaoke import paths as p; print(*(ascii(str(x)) for x in (p.SETTINGS, p.VENV, p.LOG, p.LAST, p.GRAPHICS, p.MODELS)), sep='\\n')"
 APP = "import os, sys; print('ran', ascii(sys.prefix), *sys.argv[1:])"
@@ -19,16 +16,11 @@ def home(tmp_path): folder = tmp_path / "José's home (1)"; folder.mkdir(); retu
 
 
 @pytest.fixture
-def unpacked(tmp_path):
-    """A new version, just unpacked: the launchers and the code."""
-    folder = tmp_path / "EZ-Karaoke 9"; shutil.copytree(package.ROOT / "ez_karaoke", folder / "ez_karaoke", ignore=shutil.ignore_patterns("__pycache__", "pitch_pipe"))
-    for f in ("EZ-Karaoke.bat", "EZ-Karaoke.command", "VERSION", "requirements.txt"): shutil.copy2(package.ROOT / f, folder)
-    return folder
+def unpacked(tmp_path): return unpack(tmp_path / "EZ-Karaoke 9")
 
 
-def start(cmd, folder, home): return subprocess.run([str(c) for c in cmd], cwd=folder, env={**os.environ, "HOME": str(home), "USERPROFILE": str(home), "PYTHONPATH": str(folder)}, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=90, check=False)
-def launcher(folder): return [folder / "EZ-Karaoke.bat"] if os.name == "nt" else ["sh", folder / "EZ-Karaoke.command"]
-def places(folder, home): return [Path(eval(l)).relative_to(folder.parent).parts for l in start([sys.executable, "-c", SHOW], folder, home).stdout.splitlines()]
+def code(folder): return folder / "app" if (folder / "app").exists() else folder
+def places(folder, home): return [Path(eval(l)).relative_to(folder.parent).parts for l in start([sys.executable, "-c", SHOW], code(folder), home).stdout.splitlines()]
 
 
 @pytest.mark.parametrize("own", [False, True])
@@ -38,10 +30,17 @@ def test_places(unpacked, home, own):
     assert places(unpacked, home) == [(*where, n) for n in ("settings.yml", ".venv", "log.txt", "last_folder.txt", "graphics", "models")]
 
 
+def test_a_settings_file_in_the_app_folder_is_not_looked_at(unpacked, home):
+    """That folder is replaced by an update."""
+    (unpacked / "app" / "settings.yml").write_text("schema_version: 1\n"); assert places(unpacked, home)[0] == (home.name, "EZ Karaoke", "settings.yml")
+
+
 @pytest.mark.parametrize("own", [False, True])
-def test_the_launcher_finds_the_same_packages(unpacked, home, own):
+@pytest.mark.parametrize("copy", [False, True], ids=["app folder", "copy for development"])
+def test_the_launcher_finds_the_same_packages(tmp_path, home, own, copy):
+    unpacked = unpack(tmp_path / "EZ-Karaoke 9", app="." if copy else "app")
     if own: (unpacked / "settings.yml").write_text("schema_version: 1\n")
-    (unpacked / "ez_karaoke" / "setup.py").write_text(""); (unpacked / "ez_karaoke" / "__main__.py").write_text(APP)
+    (code(unpacked) / "ez_karaoke" / "setup.py").write_text(""); (code(unpacked) / "ez_karaoke" / "__main__.py").write_text(APP)
     packages = (unpacked if own else home / "EZ Karaoke") / ".venv"; venv.create(packages, with_pip=False)
     done = start([*launcher(unpacked), "a.flac"], unpacked, home)
     line = next((l for l in done.stdout.splitlines() if l.startswith("ran ")), None); assert line, done
@@ -51,6 +50,6 @@ def test_the_launcher_finds_the_same_packages(unpacked, home, own):
 def test_the_launcher_stops_when_a_newer_version_was_used(unpacked, home):
     """The real setup.py: it says so before it looks for anything else, and changes nothing."""
     mine = home / "EZ Karaoke"; mine.mkdir(); (mine / "settings.yml").write_text("# mine\nschema_version: 99\nx: 1\n")
-    done = start(launcher(unpacked), unpacked, home); version = (unpacked / "VERSION").read_text().strip()
+    done = start(launcher(unpacked), unpacked, home); version = (unpacked / "app" / "VERSION").read_text().strip()
     assert done.returncode == 1 and f"Error, version {version} cannot be run - the app has already been upgraded to a newer version" in done.stdout, done
     assert [f.name for f in mine.iterdir()] == ["settings.yml"] and (mine / "settings.yml").read_text() == "# mine\nschema_version: 99\nx: 1\n" and not (unpacked / "settings.yml").exists()

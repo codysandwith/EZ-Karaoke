@@ -1,4 +1,4 @@
-"""EZ Karaoke's screens, from the main menu on. Started by the launchers in the main folder, after setup.py.
+"""EZ Karaoke's screens, from the main menu on. Started by the launcher in the main folder, after setup.py.
 
     python -m ez_karaoke [SONG]       with a song file, it goes straight to New Project
 """
@@ -1107,7 +1107,7 @@ def main():
     Exits if it isn't run in a terminal window."""
     for s in (sys.stdout, sys.stderr): s.reconfigure(encoding="utf-8", errors="replace")
     if not sys.stdin.isatty(): sys.exit("EZ Karaoke needs a terminal window.")
-    settings = Settings(); paths.use(settings.data)
+    paths.started(); settings = Settings(); paths.use(settings.data)
     with ui.Keys() as keys:
         if len(sys.argv) > 1: guard(keys, new_project, keys, settings, Path(sys.argv[1]))
         main_menu(keys, settings)

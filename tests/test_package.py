@@ -9,7 +9,7 @@ import pytest
 
 NEVER = (".flac", ".mp3", ".wav", ".m4a", ".ogg", ".opus", ".aac", ".wma", ".aiff", ".aif", ".aup3", ".mp4", ".cdg", ".zip", ".lrc", ".ass", ".png", ".jpg")
 FREE = {"ez_karaoke/stick.wav", *(f"ez_karaoke/pitch_pipe/{n}.flac" for n in ["C3", "E3", "G3", "C4", "E4", "G4", "C5", "E5", "G5", "C6", "E6", "G6", "C7"])}     # the recordings that come with the app: CC0
-UNIX_LAUNCHERS = ("EZ-Karaoke.command", "ez_karaoke/start.sh")
+MAIN = {"README.md", "LICENSE"}       # next to the launcher; everything else is in app
 MADE = {"EZ-Karaoke.command": b"#!/bin/sh\n", "ez_karaoke/app.py": b"print('hi')\n"}
 
 
@@ -22,7 +22,7 @@ def both():
 @pytest.fixture(scope="module")
 def top():
     """The one folder that everything in a package is in."""
-    return f"EZ-Karaoke-{package.git('show', 'HEAD:VERSION').decode().strip()}/"
+    return "EZ-Karaoke/"
 
 
 @pytest.fixture(scope="module")
@@ -50,12 +50,16 @@ def test_the_version_goes_in_both():
     assert package.wanted("VERSION", "windows") and package.wanted("VERSION", "unix")       # the app reads it
 
 
-def test_each_system_gets_its_own_launchers():
-    assert package.wanted("EZ-Karaoke.bat", "windows") and not package.wanted("EZ-Karaoke.bat", "unix")
-    for launcher in UNIX_LAUNCHERS: assert package.wanted(launcher, "unix") and not package.wanted(launcher, "windows"), launcher
+def test_each_system_gets_its_own_launcher():
+    assert package.wanted("EZ-Karaoke.exe", "windows") and not package.wanted("EZ-Karaoke.exe", "unix")
+    assert package.wanted("EZ-Karaoke.command", "unix") and not package.wanted("EZ-Karaoke.command", "windows")
 
 
-@pytest.mark.parametrize("path", ["CLAUDE.md", "PLAN.md", "ISSUES.md", "EZ-Karaoke.sh", ".gitignore", ".gitattributes", "pyproject.toml", "requirements-dev.txt", "tools/package.py", "tests/editor/songs.py", "ez_karaoke/test_app.py", ".github/workflows/x.yml"])
+def test_places():
+    assert [package.place(p) for p in ("EZ-Karaoke.exe", "README.md", "VERSION", "ez_karaoke/app.py", "launcher/icon licenses.txt")] == ["EZ-Karaoke.exe", "README.md", "app/VERSION", "app/ez_karaoke/app.py", "app/icon licenses.txt"]
+
+
+@pytest.mark.parametrize("path", ["CLAUDE.md", "PLAN.md", "ISSUES.md", "EZ-Karaoke.sh", ".gitignore", ".gitattributes", "pyproject.toml", "requirements-dev.txt", "tools/package.py", "launcher/EZ-Karaoke.cs", "launcher/icon.ico", "tests/editor/songs.py", "ez_karaoke/test_app.py", ".github/workflows/x.yml"])
 def test_what_is_left_out(path):
     assert not package.wanted(path, "windows") and not package.wanted(path, "unix")
 
@@ -77,34 +81,35 @@ def test_zip():
 
 
 # ---- the real packages
-def test_names_and_the_same_commit_gives_the_same_files(both, top):
-    assert [*both] == [f"{top[:-1]}-windows.zip", f"{top[:-1]}-mac.tar.gz"] and both == package.packages()
+def test_names_and_the_same_commit_gives_the_same_files(both):
+    version = package.git("show", "HEAD:VERSION").decode().strip(); assert [*both] == [f"EZ-Karaoke-{version}-windows.zip", f"EZ-Karaoke-{version}-mac.tar.gz"] and both == package.packages()
 
 
 def test_everything_is_in_one_folder(windows, unix, top):
     assert all(n.startswith(top) for n in [*windows, *unix])
 
 
-def test_line_ends_of_the_launchers(windows, unix, top):
-    """cmd.exe needs Windows line ends, sh needs Unix ones."""
-    bat = windows[top + "EZ-Karaoke.bat"]
-    assert b"\r\n" in bat and b"\n" not in bat.replace(b"\r\n", b"") and top + "EZ-Karaoke.bat" not in unix
-    for launcher in UNIX_LAUNCHERS:
-        data, mode = unix[top + launcher]
-        assert mode == 0o755 and data.startswith(b"#!/bin/sh\n") and b"\r" not in data and top + launcher not in windows, launcher
+def test_only_the_app_folder_the_launcher_and_what_people_read(windows, unix, top):
+    """An update replaces the folder app, so everything that belongs to the version has to be in it."""
+    for files, launcher in ((windows, "EZ-Karaoke.exe"), (unix, "EZ-Karaoke.command")): assert {n[len(top):] for n in files if not n.startswith(top + "app/")} == {launcher, *MAIN}
+
+
+def test_the_launchers(windows, unix, top):
+    data, mode = unix[top + "EZ-Karaoke.command"]; assert mode == 0o755 and data.startswith(b"#!/bin/sh\n") and b"\r" not in data
+    assert windows[top + "EZ-Karaoke.exe"].startswith(b"MZ") and windows[top + "EZ-Karaoke.exe"] == package.git("show", "HEAD:EZ-Karaoke.exe")
 
 
 def test_what_the_app_needs_is_in_both(windows, unix, top):
     last = package.git("ls-tree", "-r", "--name-only", "HEAD").decode().split()
     code = [f for f in last if f.startswith("ez_karaoke/") and f.endswith((".py", ".wav", ".flac")) and not f.rsplit("/", 1)[-1].startswith("test_")]
     assert len(code) > 15
-    for path in [*code, "README.md", "LICENSE", "VERSION", "requirements.txt", "ez_karaoke/settings.default.yml", "ez_karaoke/banner.txt"]: assert top + path in windows and top + path in unix, path
-    assert unix[top + "ez_karaoke/app.py"][0] == windows[top + "ez_karaoke/app.py"]
+    for path in [*(f"app/{f}" for f in [*code, "VERSION", "requirements.txt", "icon licenses.txt", "ez_karaoke/settings.default.yml", "ez_karaoke/banner.txt", "ez_karaoke/python.txt"]), *MAIN]: assert top + path in windows and top + path in unix, path
+    assert unix[top + "app/ez_karaoke/app.py"][0] == windows[top + "app/ez_karaoke/app.py"]
 
 
 def test_nothing_private_or_only_for_developers(windows, unix, top):
     """And never anything that could be somebody's music, lyrics or settings."""
-    for path in (name[len(top):] for name in [*windows, *unix]):
+    for path in (name[len(top):].removeprefix("app/") for name in [*windows, *unix]):
         assert not path.startswith(("tools/", "tests/", "Projects/", "projects/", "graphics/", "assets/", "songs/", "experiments/", ".venv/", "models/")) and "test_" not in path and path not in ("CLAUDE.md", "settings.yml"), path
         assert not path.lower().endswith(NEVER) or path in FREE, path
 
@@ -119,9 +124,7 @@ def test_the_owners_notes_are_not_committed(committed):
 
 
 def test_the_python_versions_are_the_same_everywhere():
-    """The Python versions that work are written in both launchers, in setup.py, in pyproject.toml and in the README."""
-    for name in ("ez_karaoke/setup.py", "EZ-Karaoke.bat", "ez_karaoke/start.sh"):
-        text = (package.ROOT / name).read_text(encoding="utf-8")
-        assert "(3, 10) <= sys.version_info[:2] <= (3, 14)" in text and "3.10 to 3.14" in text, name          # what is checked, and the sentence a person reads
+    """The Python versions that work are written in python.txt, which the launchers and setup.py read, in pyproject.toml and in the README."""
+    assert (package.ROOT / "ez_karaoke/python.txt").read_text(encoding="ascii") == "3.10 3.14\n"
     assert 'requires-python = ">=3.10, <3.15"' in (package.ROOT / "pyproject.toml").read_text(encoding="utf-8")
     assert "3.10 to 3.14" in (package.ROOT / "README.md").read_text(encoding="utf-8")

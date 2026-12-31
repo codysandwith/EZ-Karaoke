@@ -1,15 +1,16 @@
 """Where everything is. The same on Windows, Mac and Linux."""
 import importlib.metadata
-import os
+import os, shutil
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent      # the code
-APP = HERE.parent                           # the folder with the launchers. Installed with pip there is no such folder
+APP = HERE.parent                           # the whole app: the folder that an update replaces. Installed with pip there is no such folder
+MAIN = APP.parent if APP.name == "app" else APP      # the folder with the launcher, which an update leaves alone. A copy for development has both in one
 PIP = APP.name in ("site-packages", "dist-packages")
 # What belongs to whoever uses the app is never in the app's own folder: that one is replaced by a new version, and this stays.
-# Unless there is a settings.yml next to the launchers: then everything stays there. That keeps a copy for development apart from the installed app.
-# The launchers have the same rule, to find .venv: EZ-Karaoke.bat and start.sh
-ROOT = APP if not PIP and (APP / "settings.yml").exists() else Path.home() / "EZ Karaoke"
+# Unless there is a settings.yml next to the launcher: then everything stays there. That keeps a copy for development apart from the installed app.
+# The launchers have the same rule, to find .venv: launcher/EZ-Karaoke.cs and EZ-Karaoke.command
+ROOT = MAIN if not PIP and (MAIN / "settings.yml").exists() else Path.home() / "EZ Karaoke"
 SETTINGS = ROOT / "settings.yml"            # the App Settings of whoever uses this, never shared
 STANDARD = HERE / "settings.default.yml"    # what they start with
 BANNER = HERE / "banner.txt"                 # what the main menu has at the top
@@ -29,8 +30,16 @@ def use(data):
     GRAPHICS, MODELS = data / "graphics", data / "models"
 
 
+def started():
+    """The app runs: everything it is made of could be loaded. After an update this says so to the launcher, which would put the old version back otherwise.
+    Then the old one is deleted. What can't be deleted now goes the next time.
+    Called before anything of the user's is changed, such as upgrading the settings: from then on the old version might not be able to read them."""
+    old = MAIN / "app-old"
+    if MAIN != APP and old.exists(): (APP / "started").touch(); shutil.rmtree(old, ignore_errors=True)
+
+
 def version(folder, pip):
-    """The app's version. It is only written in the file VERSION, in the folder with the launchers. pip doesn't install that file, but knows the version itself.
+    """The app's version. It is only written in the file VERSION, in the app's folder. pip doesn't install that file, but knows the version itself.
     "unknown" if neither can tell: that must not stop the app."""
     try: return (importlib.metadata.version("ez-karaoke") if pip else (folder / "VERSION").read_text(encoding="ascii").strip()) or "unknown"
     except (OSError, ValueError, importlib.metadata.PackageNotFoundError): return "unknown"
