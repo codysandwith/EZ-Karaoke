@@ -31,7 +31,7 @@ def test_the_headers(settings, two_files):
     shown = lambda page: [l.strip() for l in page.split("\n") if l.strip()][1:-1]
     names = ["Song Info ▼", "Title", "Artist", "Album", "Released", "Writers", "Label", "Look up Meta Info Online", "Karaoke Settings ▼", "Colors", "Split Vocals", "Raw Lyric File",
              "MP4 Screens", "MP3+G Screens", "Full-song Shift", "BPM", "Build Settings ▼", "DiscID", "File name", "Build Format", "MP4 font size", "MP3+G font size"]
-    assert shown(k.pages[0]) == ["Song Info ▶", "Karaoke Settings ▶", "Build Settings ▶"]
+    assert shown(k.pages[0]) == ["Song Info ►", "Karaoke Settings ►", "Build Settings ►"]
     lines = shown(k.pages[-1])
     assert len(lines) == len(names) and all(l.startswith(n) for l, n in zip(lines, names)), lines
 

@@ -17,7 +17,7 @@ def test_folders_next_to_the_settings(room, settings):
 
 
 def test_change_settings(go, reload):
-    go(app.app_settings, "@Audio ▶", "right@Master Volume", *["left"] * 3, "?85%", "@Master Volume", "=42", "?42%", "left", "?35%", "@Master Volume", "=300", "?Type a number", CR, "?35%",
+    go(app.app_settings, "@Audio ►", "right@Master Volume", *["left"] * 3, "?85%", "@Master Volume", "=42", "?42%", "left", "?35%", "@Master Volume", "=300", "?Type a number", CR, "?35%",
         "@Default Project", "@Title Format", "?You can use {DiscID}, {Artist}", "={Titel}", "?There is no {Titel}", CR, "@Title Format", "=same", "?the same file name", CR, "?{DiscID} - {Artist} - {Title}", "@Title Format", "={title} by {artist}", "?{title} by {artist}", "@Default DiscID", "!new projects", "=1234", "@Edit Title Card", "@Minimum Time", "?added to the front of them", "=3.5", "?(s) 3.5", ESC,
         "@Edit Outro Card", "@Minimum Time", "?added to the end of them", "=2", "?(s) 2", "@Minimum Time", "=61", "?Type a number from 0 to 60", CR, "?(s) 2", ESC, ESC)
     s = reload()
@@ -45,8 +45,8 @@ def test_a_title_format_that_cannot_be(room, wrong):
 
 def test_the_headers(go, settings):
     """They are all closed every time the screen opens, and stay open while it is. What is under them, in order."""
-    closed = ("?Directories ▶", "?Audio ▶", "?Default Project Settings ▶", "?Default Models ▶", "!Data Directory", "!Master Volume", "!Colors", "!Speech Model", "!Graphics", "!Preferred")
-    go(app.app_settings, *closed, "@Directories", "@Audio ▶", "@Audio Device", ESC, "?Directories ▼", "?Audio ▼", "?Default Models ▶", ESC)
+    closed = ("?Directories ►", "?Audio ►", "?Default Project Settings ►", "?Default Models ►", "!Data Directory", "!Master Volume", "!Colors", "!Speech Model", "!Graphics", "!Preferred")
+    go(app.app_settings, *closed, "@Directories", "@Audio ►", "@Audio Device", ESC, "?Directories ▼", "?Audio ▼", "?Default Models ►", ESC)
     go(app.app_settings, *closed, ESC)
     class Reader:
         """Opens every header, from the last to the first, and keeps the page."""
@@ -95,12 +95,12 @@ def test_a_downloaded_speech_model_is_green_and_another_yellow(monkeypatch):
 
 
 def test_audio_device(settings, go):
-    go(app.app_settings, "@Audio ▶", "@Audio Device", "?<System Default>", ESC, ESC)
+    go(app.app_settings, "@Audio ►", "@Audio Device", "?<System Default>", ESC, ESC)
     settings.set(audio_device="Gone")
     with pytest.raises(work.Stopped) as e:
         editor.find_device("Gone")
     assert "isn't connected" in str(e.value)
-    go(app.app_settings, "@Audio ▶", "@Audio Device", "?not connected", "@<System Default>", ESC)
+    go(app.app_settings, "@Audio ►", "@Audio Device", "?not connected", "@<System Default>", ESC)
     assert settings["audio_device"] == ""
 
 

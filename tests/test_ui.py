@@ -5,6 +5,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 
+import package
 import pytest
 from ez_karaoke import ui
 
@@ -205,8 +206,8 @@ GROUPS = [ui.Row("Fruit", header=True), ui.Row("Apple", "red"), ui.Row("Pear", e
 def test_headers_start_closed_and_enter_opens_and_closes_them():
     k = Presses("x", CR, CR, ESC)
     assert ui.pick(k, "List", GROUPS) == (ESC, 0)
-    assert "Fruit ▶" in k.pages[0] and "Tools ▶" in k.pages[0] and "Apple" not in k.pages[0] and "Saw" not in k.pages[0]
-    assert "Fruit ▼" in k.pages[2] and "Apple" in k.pages[2] and "Tools ▶" in k.pages[2] and "Saw" not in k.pages[2] and k.pages[3] == k.pages[0]
+    assert "Fruit ►" in k.pages[0] and "Tools ►" in k.pages[0] and "Apple" not in k.pages[0] and "Saw" not in k.pages[0]
+    assert "Fruit ▼" in k.pages[2] and "Apple" in k.pages[2] and "Tools ►" in k.pages[2] and "Saw" not in k.pages[2] and k.pages[3] == k.pages[0]
 
 
 def test_rows_under_a_header_are_indented_and_opening_does_not_move_the_list_sideways():
@@ -403,3 +404,8 @@ def test_a_blank_line_has_no_number():
     """The numbers go on after it, and the keys go by them."""
     rows = [ui.Row("One"), ui.Row("Two"), ui.Row("", fixed=True), ui.Row("Three")]; k = Presses("3")
     assert ui.pick(k, "List", rows, numbers=True) == (CR, 3) and ui.pick(Presses("4", ESC), "List", rows, numbers=True) == (ESC, 0)
+
+
+def test_only_characters_that_the_window_can_show():
+    """The font of the window that EZ-Karaoke.exe opens, Consolas, has no ▶ and no ◆: they can turn into a box. ► and ♦ are in it. The finished files draw their own ◆."""
+    for name in ("ui.py", "app.py", "editor.py"): assert not set("▶◆") & set((package.ROOT / "ez_karaoke" / name).read_text(encoding="utf-8")), name

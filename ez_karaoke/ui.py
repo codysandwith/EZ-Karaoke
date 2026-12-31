@@ -126,7 +126,7 @@ def page(width, height, title, body, keys, head=(), message=(), at=0, banner=(),
     All but the title is lines that are in place from left to right already, see centered(). keys: pairs for key_list().
     at: the line of the body that has the cursor. When not all of the head and the body fits, it shows the lines around that one, and an arrow where there is more.
     view: a dict that this page keeps from one time to the next. "a": the line to show first, or None to follow the cursor. The page puts in "shown", the line
-    that is first now, "follow", the one that would be if it followed the cursor, and "most", the last one that can be: 0 when everything fits.
+    that is first now, "follow", the one that would be if it followed the cursor, "head" and "room", how many lines the head takes and how many show, and "most", the last one that can be: 0 when everything fits.
     The message goes right below the body, which doesn't move for it unless there is no room.
     banner: lines to show instead of the title, in a window that has room for all of them and the rest of the page."""
     top = ["", *(l for row in fold(f"{BOLD}{title}{OFF}", width, 0) for l in centered([row], width)), ""]; foot = ["", *key_list(width, *keys)]
@@ -136,7 +136,7 @@ def page(width, height, title, body, keys, head=(), message=(), at=0, banner=(),
     # the cursor stays in the middle until the start or end shows
     lines = [*head, *body]; room = max(1, height - len(top) - len(message) - len(foot)); _, follow = cut(lines, room, len(head) + at - room // 2)
     view = {} if view is None else view; middle, a = cut(lines, room, follow if view.get("a") is None else view["a"])
-    view.update(shown=a, follow=follow, most=max(0, len(lines) - room))
+    view.update(head=len(head), room=room, shown=a, follow=follow, most=max(0, len(lines) - room))
     if a: top[-1] = more(width, True)
     if a < view["most"]: (message or foot)[0] = more(width, False)      # in the empty row that is there already
     start = (height - len(middle)) // 2; middle += message
@@ -264,13 +264,15 @@ class Keys:
 @dataclass
 class Row:
     """One option of a list. error: why it cannot be used yet; it is gray, and says so when selected. fixed: just a line of text, which the cursor skips.
-    header: the rows below it, up to the next header, only show while it is open. Enter opens and closes it."""
+    header: the rows below it, up to the next header or the next one that is outside, only show while it is open. Enter opens and closes it. color: of the label."""
     label: str
     value: str = ""
     error: str = ""
     done: bool = False
     fixed: bool = False
     header: bool = False
+    outside: bool = False
+    color: str = ""
 
 
 def wrapped(text, width):
@@ -279,9 +281,9 @@ def wrapped(text, width):
     return [l for part in str(text).split("\n") for l in (textwrap.wrap(part, max(20, width - 3), break_on_hyphens=False) or [""])]
 
 
-def pick(keys, title, rows, at=0, head="", message="", numbers=False, more=(), use=(), screen="", opened=None, wide=0, column=0, banner=()):
+def pick(keys, title, rows, at=0, head="", message="", numbers=False, more=(), use=(), screen="", opened=None, wide=0, column=0, banner=(), touched=False):
     """A list to pick from. Returns (key, which): the key is "\\r" (picked), "\\x1b" (one step back), or one from use, such as "del" or "left".
-    head: text above the list, or a function that gives it, for text that changes by itself. rows can be a function too, always giving as many rows. more: what to say about the extra keys; a function if it depends on where the cursor is.
+    head: text above the list, or a function that gives it, for text that changes by itself. rows can be a function too. It may put new ones on top later: the cursor goes to the first of those if no key was pressed yet, and else stays where it was. touched: a key was pressed before, on this same list. more: what to say about the extra keys; a function if it depends on where the cursor is.
     screen: which text of helps.py "?" shows; without one, there is no "?". "/" does the same, unless it is in use.
     wide: how much room the rows take at least, for a list whose rows change. column: the same for the names alone, so that the values next to them stay in line.
     banner: lines to show instead of the title when there is room, see page().
@@ -293,7 +295,8 @@ def pick(keys, title, rows, at=0, head="", message="", numbers=False, more=(), u
     view = {"a": 0 if len(counted) == 1 else None}        # one option: it's a text to read, from the start
     def over(i):
         """The header that this row is under, or None. A header is under nothing."""
-        return None if rows[i].header else next((r for r in reversed(rows[:i]) if r.header), None)
+        if rows[i].header or rows[i].outside: return None
+        above = next((r for r in reversed(rows[:i]) if r.header or r.outside), None); return above if above and above.header else None
     def hidden(i):
         """Whether this row is under a closed header."""
         return bool(over(i)) and over(i).label not in opened
@@ -303,25 +306,28 @@ def pick(keys, title, rows, at=0, head="", message="", numbers=False, more=(), u
         while rows[at].fixed or hidden(at): at = (at + by) % len(rows)
         return at
     at = land(max(0, min(at, len(rows) - 1)), -1)
-    room = max((len(r.label) for r in rows if not r.fixed and not r.header), default=0); room = max(room, column) + 3; widest = [0, wide]
+    widest = [0, wide]
     def draw(width, height):
         """The page: title, head, the rows with the cursor's one highlighted, the message and the keys.
         Rows from a function are asked for again each time."""
-        nonlocal rows
-        if live: rows = live()
+        nonlocal rows, at, counted
+        if live:
+            new = live(); more_rows = len(new) - len(rows); rows = new
+            if more_rows: at = at + more_rows if touched else 0; counted = [i for i, r in enumerate(rows) if not r.fixed]
+        room = max(column, *(len(r.label) for r in rows if not r.fixed and not r.header), 0) + 3
         text = lambda t: centered([l.rstrip() for l in wrapped(t, min(width, TEXT_WIDTH))], width) if t else []
         body = []
         for i, r in enumerate(rows):
             inside = INDENT if over(i) else ""
             if r.fixed: body.append(fold(f"{inside} {r.label}".rstrip(), width)); continue
-            if r.header: body.append(fold(f"{INVERT if i == at else ''} {BOLD}{r.label} {'▼' if r.label in opened else '▶'} {OFF}", width)); continue
-            mark = INVERT if i == at else DIM if r.error else ""
+            if r.header: body.append(fold(f"{INVERT if i == at else ''} {BOLD}{r.label} {'▼' if r.label in opened else '►'} {OFF}", width)); continue
+            mark = r.color + (INVERT if i == at else DIM if r.error else "")
             number = f"{counted.index(i) + 1}. " if numbers else ""
             body.append(beside(f"{inside}{mark} {number}{r.label} {OFF}{' ' * (room - len(r.label)) if r.value or r.done else ''}",
                                (f"{GREEN}done{OFF}   " if r.done else "") + (f"{DIM if r.error else ''}{r.value}{OFF}" if r.value else ""), len(f"{inside} {number} ") + room, width))
         # the widest the rows have been in this window, those under a closed header too: a value that changes, or a header that opens, doesn't move the list from side to side
         widest[:] = width, max([wide, widest[1] * (widest[0] == width), *(seen(l) for r in body for l in r)])
-        shows = [i for i in range(len(rows)) if not hidden(i)]; line = sum(len(body[i]) for i in shows if i < at); body = [l for i in shows for l in body[i]]
+        shows = [i for i in range(len(rows)) if not hidden(i)]; starts = {i: sum(len(body[j]) for j in shows if j < i) for i in shows}; line = starts[at]; view["starts"] = starts; body = [l for i in shows for l in body[i]]
         # only the Main Menu explains the keys that work the same everywhere
         main = screen == "Main"
         pairs = [*((("arrows", "change selection"), ("Enter", "select")) if main else ()), *(more(at) if callable(more) else more), *((("ESC", "back"),) if main else ()), *((("?", "help"),) if screen else ())]
@@ -331,11 +337,16 @@ def pick(keys, title, rows, at=0, head="", message="", numbers=False, more=(), u
         into the text above it, if some of that is hidden, and Down comes back."""
         a, most = view.get("shown", 0), view.get("most", 0); options = [i for i, r in enumerate(rows) if not r.fixed and not hidden(i)]
         if len(options) == 1: view["a"] = {"up": max(0, a - 1), "down": min(most, a + 1), "home": 0, "end": most}[k]; return True
+        to = next((i for i in (options if k == "down" else options[::-1]) if (i > at if k == "down" else i < at)), None) if k in ("up", "down") else None
+        if to is not None and any(rows[i].fixed and not hidden(i) for i in range(min(at, to) + 1, max(at, to))):       # text between two options: go through it before the cursor jumps over it
+            line = view["starts"][to] + view["head"]
+            if not a <= line < a + view["room"]: view["a"] = a + (1 if k == "down" else -1); return True
+            view["a"] = None; return False
         if k == "up" and at == options[0] and (a or view["a"] is not None): view["a"] = max(0, a - 1); return True
         if k == "down" and view["a"] is not None: view["a"] = a + 1 if a + 1 < view["follow"] else None; return True
         view["a"] = None; return False
     while True:
-        k = keys.wait(draw); message = message if k in ("up", "down") else ""
+        k = keys.wait(draw); touched = True; message = message if k in ("up", "down") else ""
         if k in ("up", "down", "home", "end") and scroll(k): continue
         if k == "up": at = land((at - 1) % len(rows), -1)
         elif k == "down": at = land((at + 1) % len(rows), 1)

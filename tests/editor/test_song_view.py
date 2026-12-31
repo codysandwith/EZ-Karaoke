@@ -278,7 +278,7 @@ def test_a_count_in_is_shown_while_playing():
     e = start(SONG, folder)
     e.key(" ")
     e.audio.t = 860
-    assert "◆ ◆ ◆ ◆" in look(e)
+    assert "♦ ♦ ♦ ♦" in look(e)
 
 
 def test_restart_while_playing():

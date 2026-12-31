@@ -1571,10 +1571,10 @@ class Editor:
         return next((r for r in reversed(rows) if self.when([r, 0]) <= c), rows[0])
 
     def markers(self):
-        """What is in the left margin: {row: "S2▶", or "S3-5▶" for several}."""
+        """What is in the left margin: {row: "S2►", or "S3-5►" for several}."""
         there = {}
         for i, (c, _) in enumerate(self.seqs): there.setdefault(self.points_at(c), []).append(i + 1)
-        return {r: f"S{n[0]}{f'-{n[-1]}' if len(n) > 1 else ''}▶" for r, n in there.items()}
+        return {r: f"S{n[0]}{f'-{n[-1]}' if len(n) > 1 else ''}►" for r, n in there.items()}
 
     def seq_clock(self, i):
         """When sequence i begins, as it is shown. The first is always at the very start."""
@@ -1912,7 +1912,7 @@ class Editor:
             Those that have passed are in the color of sung words. ticks: when each one falls. lost: the same, for the ones before
             them that are cut off. The finished files don't have those; here they are red."""
             ticks = lost + ticks
-            names = ["◆"] * len(ticks) if unit == "beats" else [str(len(ticks) - j) for j in range(len(ticks))]
+            names = ["♦"] * len(ticks) if unit == "beats" else [str(len(ticks) - j) for j in range(len(ticks))]
             return " ".join((RED if j < len(lost) else DIM if gray else self.sung if x <= t else self.unsung) + n + OFF for j, (n, x) in enumerate(zip(names, ticks)))
         body, quiet, drawn = [], self.silences(), self.drawn()
         def drawing(what):                              # one more line under the settings

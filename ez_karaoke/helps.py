@@ -22,6 +22,12 @@ CTRL+Z: Undo (in the Karaoke Editor)
 {REDO}: Redo (in the Karaoke Editor)
 DELETE: Deletes the selection""",
 
+    "Update EZ Karaoke": """\
+A new version of EZ Karaoke is available.
+
+ - What's new: Press Enter to see what has changed since your version.
+ - Download Now: Downloads the new version and restarts EZ Karaoke. Your projects, settings and graphics stay as they are. If something goes wrong, you keep the version you have.""",
+
     "App Settings": """\
 Allows you to configure default settings for your projects - most of these settings can be updated on a per-project basis.
 
