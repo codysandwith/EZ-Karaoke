@@ -55,14 +55,21 @@ def test_the_headers(go, settings):
     settings.set(projects_directory="<here>/Projects")       # a long one would take two lines
     k = Reader(); app.app_settings(k, settings)
     names = ["Directories ▼", "Projects Directory", "Finished Karaoke Directory", "Audio ▼", "Audio Device", "Master Volume", "Default Project Settings ▼", "Colors", "Edit Title Card", "Edit Outro Card",
-             "Title Format", "Default DiscID", "Default Build Format", "Default Models ▼", "Full Vocal Split Model", "Backing Vocal Split Model", "Speech Model"]
+             "Title Format", "Default DiscID", "Default Build Format", "Default Pitch Pipe Volume", "Default Models ▼", "Full Vocal Split Model", "Backing Vocal Split Model", "Speech Model"]
     lines = [l.strip() for l in k.page.split("\n") if l.strip()][1:-1]
     assert len(lines) == len(names) and all(l.startswith(n) for l, n in zip(lines, names)), lines
     assert "Edit Title Card" in lines and "Edit Outro Card" in lines, lines      # nothing next to them
 
 
+def test_default_pitch_pipe_volume(settings, reload, go):
+    """The same control as Master Volume, and neither changes the other."""
+    assert settings["default_pitch_pipe_volume"] == 100
+    go(app.app_settings, "@Default Project", "right@Default Pitch Pipe Volume", "?100%", "left", "left", "?left/right volume", "?90%", "@Default Pitch Pipe Volume", "=42", "?42%", "left", "?35%", "@Default Pitch Pipe Volume", "=101", "?Type a number from 0 to 100", CR, ESC)
+    s = reload(); assert (s["default_pitch_pipe_volume"], s["master_volume"]) == (35, 100)
+
+
 def test_volume_bar():
-    assert [app.volume_bar(v) for v in (100, 60, 0)] == ["-" * 20 + "[] 100%", "-" * 12 + "[]" + "-" * 8 + " 60%", "[]" + "-" * 20 + " 0%"]
+    assert [ui.volume_bar(v) for v in (100, 60, 0)] == ["-" * 20 + "[] 100%", "-" * 12 + "[]" + "-" * 8 + " 60%", "[]" + "-" * 20 + " 0%"]
 
 
 def test_folders(room, settings, go, reload, picks):
@@ -133,7 +140,7 @@ def test_default_build_format(settings, reload, go, room):
     """The last of the Default Project Settings. New projects start with it, and the ones that are there keep theirs."""
     old = pj.Project.make(room / "Projects" / "old", song="a.wav", title="Old", artist="Me")
     assert settings["default_build_format"] == "both"
-    go(app.app_settings, "@Default Project", "?Default Build Format MP4 / MP3+G / Both\n Default Models", "left@Default Build Format", ESC); assert reload()["default_build_format"] == "mp3g"
+    go(app.app_settings, "@Default Project", "?Default Build Format MP4 / MP3+G / Both\n Default Pitch Pipe Volume", "left@Default Build Format", ESC); assert reload()["default_build_format"] == "mp3g"
     go(app.app_settings, "@Default Project", "left@Default Build Format", "left", ESC); assert reload()["default_build_format"] == "mp4"
     song = tone(room / "new.wav")
     go(app.new_project, "@Title", "=New", "@Artist", "=Me", "@Continue", ESC, args=(song,))

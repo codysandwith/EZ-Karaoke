@@ -12,6 +12,7 @@ join() puts the two together and split() takes them apart. Together, a song is a
                          "title" or "outro" among the settings marks the Title and Outro Card.
                          pitch G#3, on the Title Card: the note that the Pitch Pipe plays at the very start
                          gap 1.00, with it: the note ends that many seconds before the first word instead
+                         volume 60, with it: how loud the note is, 0 to 100, instead of what the App Settings say
     ("blank",)           starts a new screen
     ("screen", settings) [screen | name Chorus | appears 0:20.00 | count 4 beats | sound click] above a screen: its name, when it comes up, if not
                          left to the script, the count-in to its first word, if it has one, and what that sounds like
@@ -98,7 +99,7 @@ def unescape(text):
 
 
 PLAIN = {"name": "", "appears": None, "count": 0, "unit": "beats", "sound": "none", "pin": "", "offset": 0, "before": ""}      # a screen nobody changed
-CARD = {"mp4": "none", "mp3g": "none", "until": None, "pitch": None, "gap": None, "kind": ""}            # a picture is the name of a graphic. pitch and gap: see pitch() and gap(). kind: see place_kinds()
+CARD = {"mp4": "none", "mp3g": "none", "until": None, "pitch": None, "gap": None, "volume": None, "kind": ""}            # a picture is the name of a graphic. pitch, gap and volume: see pitch(), gap() and volume(). kind: see place_kinds()
 
 
 HIDDEN = {"%": "%25", "|": "%7C", "[": "%5B", "]": "%5D", "\n": "%0A"}      # these would end the setting or the line
@@ -138,6 +139,8 @@ def read_settings(base, written):
             out["pitch"] = read_note(value)
         elif key == "gap" and "gap" in base and re.fullmatch(r"\d+(\.\d+)?", value):
             out["gap"] = round(float(value) * 100)
+        elif key == "volume" and "volume" in base and re.fullmatch(r"\d+(\.\d+)?", value) and float(value) <= 100:
+            out["volume"] = float(value)
         elif bit in ("title", "outro"):
             pass                                        # from before the place decided that
         elif key == "name" and "name" in base and value:
@@ -156,7 +159,7 @@ def read_settings(base, written):
 
 
 def write_interlude(row):
-    """A card row as it is written in words.txt: [Text@time | mp4 picture | mp3g picture | until time | pitch note | gap seconds]. Only what is set is written, and no gap without a note.
+    """A card row as it is written in words.txt: [Text@time | mp4 picture | mp3g picture | until time | pitch note | gap seconds | volume percent]. Only what is set is written, and no gap or volume without a note.
     Whether it is the Title or Outro Card isn't: its place decides that."""
     _, text, time, s = row
     out = [f"{escape(text)}@{clock(time)}"]
@@ -166,6 +169,7 @@ def write_interlude(row):
     if s["pitch"] is not None:
         out.append(f"pitch {note_name(s['pitch'])}")
         if s["gap"] is not None: out.append(f"gap {s['gap'] / 100:.2f}")
+        if s["volume"] is not None: out.append(f"volume {s['volume']:g}")
     return "[" + " | ".join(out) + "]"
 
 
@@ -283,6 +287,11 @@ def pitch(rows):
 def gap(rows):
     """The Pitch Pipe Gap: from the end of that note to the start of the first word, in hundredths. None: the note plays at the very start."""
     return next((r[3]["gap"] for r in rows if r[0] == "interlude" and r[3]["kind"] == "title" and r[3]["pitch"] is not None), None)
+
+
+def volume(rows):
+    """The Pitch Pipe Volume of this project, 0 to 100. None: the one from the App Settings."""
+    return next((r[3]["volume"] for r in rows if r[0] == "interlude" and r[3]["kind"] == "title" and r[3]["pitch"] is not None), None)
 
 
 def from_start(rows):

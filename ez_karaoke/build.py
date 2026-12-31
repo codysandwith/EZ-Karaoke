@@ -263,7 +263,7 @@ def arrange(project, settings, kind, length, rows=None, draw=None):
     size = project["font_size"][kind]
     if size == "automatic": size = sizes.automatic(kind, for_sizes(screens, own, marked))[0]
     shown, graphics, hits, who = lay_out(kind, size, screens, between, own, marked, beats, one, pad, length + pad + tail, shift, settings["minimum_title_card_time"], draw)
-    if (note := lf.pitch(rows)) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), screens[0][0][0][0][1] + pad), f"pitch {lf.note_name(note)}"))
+    if lf.pitch(rows) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), screens[0][0][0][0][1] + pad), pitch.hit(rows, settings["default_pitch_pipe_volume"])))
     return size, shown, graphics, hits, who, start, pad, tail
 
 

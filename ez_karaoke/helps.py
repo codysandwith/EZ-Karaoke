@@ -40,6 +40,7 @@ Default Project Settings
  - Title Format: How finished files are named. / can be used to make folders
  - Default DiscID: The DiscID that new projects start with
  - Default Build Format: The Build Format used by new projects
+ - Default Pitch Pipe Volume: How loud the pitch pipe is
 
 Default Models
  - Full Vocal Split Model: Splits all of the vocals from the music

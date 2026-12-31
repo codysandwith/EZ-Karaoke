@@ -84,7 +84,7 @@ class Fake:
     def pause(s): s.playing = False
     def seek(s, c, earlier=False): s.t, s.earlier = c, earlier
     def loop(s, a, b=None): s.region = None if a is None else (a, b)
-    def hear(s, note): s.heard = [*getattr(s, "heard", []), note]
+    def hear(s, note, volume=100): s.heard = [*getattr(s, "heard", []), note]; s.loud = volume
     def extras(s, *what): s.extra = what
     def ended(s): return False
     track = None
