@@ -62,7 +62,8 @@ CARD_HELP = [
     ("Text", "What the card says. _ makes a line smaller, ^ bigger"),
     ("Starts", "When the card appears. The song starts at the Title Card: what comes before it is not in the finished files"),
     ("Ends", "When it goes away. Without a time, it stays until the next thing starts. The song ends when the Outro Card does"),
-    ("Pitch Pipe", "Plays the note of the first word at the very start of the video. left right turn it on and change the note, p plays it, DELETE turns it off"),
+    ("Pitch Pipe", "Plays the note of the first word. left right turn it on and change the note, p plays it, DELETE turns it off"),
+    ("Pitch Pipe Gap", "When to play the note, relative to the first word. Without a gap, it plays at the very start of the video. Red: it plays over the count-in"),
     ("Reset to default", "Only on the Title and Outro Card: back to the App Settings"),
 ]
 SEQUENCE_HELP = [
