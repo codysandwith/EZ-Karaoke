@@ -14,10 +14,11 @@ RATE = 48000
 NUDGE, FINE = 5, 1          # hundredths of a second
 BLUE = paint("", (8, 12, 15))      # the Audio Sequences
 GAP, MOST = 10, 99          # two of them are at least this far apart, and there are no more than this
+PIPE_GAP, WIDEST = 100, 6000       # the Pitch Pipe Gap: what it begins with, and the most it can be, in hundredths
 STAYS = "This card starts with the added silence, at 0:00.00."
 
 RUN_UP = 150                # playing starts this long before the line
-FIELDS = ["Text", "Starts", "Ends", "Graphic for MP4", "Graphic for MP3+G", "Pitch Pipe", "Reset to default"]       # of a card. See Editor.fields()
+FIELDS = ["Text", "Starts", "Ends", "Graphic for MP4", "Graphic for MP3+G", "Pitch Pipe", "Pitch Pipe Gap", "Reset to default"]       # of a card. See Editor.fields()
 SCREEN_FIELDS = ["Name", "Appears", "Count-in", "Counted in", "Count-in Sound", "Pin Lyrics To"]
 SPEEDS = [25, 50, 75, 100]  # percent. Only for listening here: never saved, never in the finished files
 JUMP = 1000                 # Left and Right move this far through the song
@@ -61,7 +62,8 @@ CARD_HELP = [
     ("Text", "What the card says. _ makes a line smaller, ^ bigger"),
     ("Starts", "When the card appears. The song starts at the Title Card: what comes before it is not in the finished files"),
     ("Ends", "When it goes away. Without a time, it stays until the next thing starts. The song ends when the Outro Card does"),
-    ("Pitch Pipe", "Plays the note of the first word at the very start of the video. left right turn it on and change the note, p plays it, DELETE turns it off"),
+    ("Pitch Pipe", "Plays the note of the first word. left right turn it on and change the note, p plays it, DELETE turns it off"),
+    ("Pitch Pipe Gap", "When to play the note, relative to the first word. Without a gap, it plays at the very start of the video. Red: it plays over the count-in"),
     ("Reset to default", "Only on the Title and Outro Card: back to the App Settings"),
 ]
 SEQUENCE_HELP = [
@@ -212,7 +214,7 @@ class Editor:
                 if n:
                     # words of the screen before that light up less than 0.1 s before this one comes up, or after it: they are gone too soon
                     cut[n] = [(r, k) for r in shown[n - 1] for k, (_, at) in enumerate(self.pieces(r)) if at + self.lag + 10 > round(up[n] * 100)]
-            if (note := lf.pitch(self.rows)) is not None: hits.insert(0, (self.top() / 100 + pitch.AT, f"pitch {lf.note_name(note)}"))
+            if (note := lf.pitch(self.rows)) is not None: hits.insert(0, (pitch.begins(lf.gap(self.rows), self.when([shown[0][0], 0]) / 100, self.top() / 100), f"pitch {lf.note_name(note)}"))
             self.counted = (key, (out, [round(t * 100) for t in up], cut, hits))
         return self.counted[1]
 
@@ -248,7 +250,7 @@ class Editor:
         # the lyrics as build wants them: screens of lines of words of syllables, each (text, time in seconds)
         times = [[[[(t, c / 100) for t, c in w] for w in rows[i][1]] for i in s] for s in shown]
         pad, tail = build.silences(times, {n: v for n, v in cards.items() if v}, [rows[own[n]][1] if n in own else lf.PLAIN for n in range(len(shown))], beats, one, self.lag / 100,
-                                   self.app["minimum_title_card_time"], self.app["minimum_outro_card_time"], (self.finish - start) / 100, draw, build.quiet(self.project, self.rows))
+                                   self.app["minimum_title_card_time"], self.app["minimum_outro_card_time"], (self.finish - start) / 100, draw, build.quiet(self.project, self.rows), lf.gap(self.rows))
         return round(pad * 100), round(tail * 100)
 
     def with_sound(self):
@@ -1314,19 +1316,38 @@ class Editor:
         return cd.show(lambda: build.preview(self.project, self.app, kind, self.card_up(self.cur[0]) / 100, self.audio.length / 100))
 
     def fields(self):
-        """The names of the settings of the card the cursor is on. Only the Title Card has the Pitch Pipe, and only that and the Outro Card have Reset to default."""
-        kind = self.rows[self.cur[0]][3]["kind"]
-        return [f for f in FIELDS if kind == "title" or f != "Pitch Pipe" and (kind or f != "Reset to default")]
+        """The names of the settings of the card the cursor is on. Only the Title Card has the Pitch Pipe, with its gap once it's on, and only that and the Outro Card have Reset to default."""
+        s = self.rows[self.cur[0]][3]; kind = s["kind"]; there = {"Pitch Pipe": kind == "title", "Pitch Pipe Gap": kind == "title" and s["pitch"] is not None, "Reset to default": bool(kind)}
+        return [f for f in FIELDS if there.get(f, True)]
 
     def reset(self):
         """Back to what the App Settings say about this card."""
         standard = self.app[self.rows[self.cur[0]][3]["kind"] + "_card"]
-        self.set("Back to the default from the App Settings.", text=standard["text"], mp4=standard["mp4"], mp3g=standard["mp3g"], pitch=None)
+        self.set("Back to the default from the App Settings.", text=standard["text"], mp4=standard["mp4"], mp3g=standard["mp3g"], pitch=None, gap=None)
 
     def set_pitch(self, note, said=""):
         """Set the note of the Pitch Pipe and play it. None turns it off."""
-        self.set(said or ("No pitch pipe." if note is None else f"The pitch pipe plays {lf.note_name(pitch.played(note))}."), pitch=note)
+        self.set(said or ("No pitch pipe." if note is None else f"The pitch pipe plays {lf.note_name(pitch.played(note))}."), pitch=note, **{} if note is not None else {"gap": None})
         if note is not None: self.audio.hear(note)
+
+    def set_gap(self, gap):
+        """Set the Pitch Pipe Gap, in hundredths. None: the note plays at the very start."""
+        if gap is None: self.set("The pitch pipe plays at the very start.", gap=None); return
+        word = lf.whole(next(x[1][0] for x in self.rows if x[0] == "line")); gap = max(0, min(WIDEST, gap))
+        self.set(f"The pitch pipe ends {gap / 100:.2f} s before '{word}'.", gap=gap)
+
+    def typed_gap(self, text):
+        """The Pitch Pipe Gap as it was typed, in seconds. Empty: the note plays at the very start."""
+        text = text.strip().removesuffix("s").strip()
+        if not text: self.set_gap(None)
+        elif not re.fullmatch(r"\d+(\.\d*)?|\.\d+", text): self.message = "Type a number of seconds, like 1.5"
+        elif float(text) * 100 > WIDEST: self.message = f"It can be {WIDEST // 100} seconds at most."
+        else: self.set_gap(round(float(text) * 100))
+
+    def over_count(self):
+        """Is a count-in heard while the Pitch Pipe plays? A count-in without a sound doesn't matter. A hit rings for about 0.15 s."""
+        (at, _), *others = self.timing()[3]
+        return any(at - 0.149 < t < at + pitch.LONG - 0.001 for t, _ in others)
 
     def suggest_pitch(self):
         """Set the Pitch Pipe to the note of the first word (or its first syllable), as it is heard in the split vocals. If none is heard, it starts at C4."""
@@ -1343,7 +1364,14 @@ class Editor:
         sung = pj.NONE if note is None else lf.note_name(note) + (f", played as {lf.note_name(pitch.played(note))}" if pitch.played(note) != note else "")
         return [cd.text_value(text, self.nothing(self.rows[self.cur[0]])),
                 self.clock(self.card_up(self.cur[0])), lf.capital(self.no_end()) if s["until"] is None and s["kind"] == "outro" else self.no_end() if s["until"] is None else self.clock(s["until"]),
-                *(cd.graphic_value(k, s[k]) for k in pj.KINDS), *[sung] * ("Pitch Pipe" in self.fields()), ""]
+                *(cd.graphic_value(k, s[k]) for k in pj.KINDS), *[sung] * ("Pitch Pipe" in self.fields()),
+                *[self.gap_value(s["gap"])] * ("Pitch Pipe Gap" in self.fields()), ""]
+
+    def gap_value(self, gap):
+        """What the Pitch Pipe Gap shows. In red if the note and the count-in are heard at the same time. That is allowed."""
+        if gap is None: return f"{pj.NONE} (plays at the very start)"
+        shown = f"{gap / 100:.2f} s before the first word"
+        return f"{RED}{shown}, over the count-in{OFF}" if self.over_count() else shown
 
     def no_end(self):
         """When the card the cursor is on goes away if its end isn't set."""
@@ -1351,8 +1379,8 @@ class Editor:
 
     def panel_key(self, k, low):
         """A key while the settings of a card are open.
-        Up and Down pick a setting, Left and Right change it, or , . < > if it is a time. Enter types it or picks from a list, p previews a graphic or plays the note, DELETE turns the Pitch Pipe off. ESC or SPACE closes them."""
-        s = self.rows[self.cur[0]][3]; f = self.panel; piped = self.fields()[f] == "Pitch Pipe"
+        Up and Down pick a setting, Left and Right change it, or , . < > if it is a time. Enter types it or picks from a list, p previews a graphic or plays the note, DELETE turns the Pitch Pipe off, or takes its gap away. ESC or SPACE closes them."""
+        s = self.rows[self.cur[0]][3]; f = self.panel; piped = self.fields()[f] == "Pitch Pipe"; gapped = self.fields()[f] == "Pitch Pipe Gap"
         self.message = ""; k = k.removeprefix("shift+")
         if k == "up": self.panel = max(0, f - 1)
         elif k == "down": self.panel = min(len(self.fields()) - 1, f + 1)
@@ -1368,6 +1396,8 @@ class Editor:
             else: self.audio.hear(s["pitch"])
         elif k == "del" and piped:
             if s["pitch"] is not None: self.set_pitch(None)
+        elif k == "del" and gapped:
+            if s["gap"] is not None: self.set_gap(None)
         elif low == "t": self.panel = 1; self.message = TIMING
         elif k in STEPS:
             by, fine = STEPS[k]
@@ -1375,10 +1405,12 @@ class Editor:
             elif f == 1: self.set("Moved.", time=self.rows[self.cur[0]][2] + by * (FINE if fine else NUDGE))
             # steps of half a second, or 0.05 s for fine; with no end set, from when the next thing starts; never less than 0.5 s after the card starts
             elif f == 2: self.set("Changed when it ends.", until=max(self.rows[self.cur[0]][2] + 50, (s["until"] or self.limits(self.cur)[1]) + by * (NUDGE if fine else 50)))
+            # as for all times: , and < are earlier, so further from the first word. Without a gap, the first press gives it the usual one
+            elif gapped: self.set_gap(PIPE_GAP if s["gap"] is None else s["gap"] - by * (FINE if fine else NUDGE))
             else: self.message = "Press t first, for when this card appears."
         elif k in ("left", "right"):
             by = 1 if k == "right" else -1
-            if f in (1, 2): self.message = TIMING
+            if f in (1, 2) or gapped: self.message = TIMING
             elif f in (3, 4):
                 kind = "mp4" if f == 3 else "mp3g"; self.set("Changed the graphic.", **{kind: cd.next_graphic(self.app, kind, s[kind], by)})
             elif piped and s["pitch"] is None: self.suggest_pitch()
@@ -1390,11 +1422,12 @@ class Editor:
             elif f == 2: self.ask(f"Ends at (minutes:seconds, empty = {self.no_end()})", self.clock(s["until"]) if s["until"] is not None else "", lambda t: self.typed_time(t, "until"))
             elif f in (3, 4): self.asked = "mp4" if f == 3 else "mp3g"
             elif piped: self.message = "Left and right change the note."
+            elif gapped: self.ask("Seconds from the end of the note to the first word (empty = plays at the very start)", "" if s["gap"] is None else f"{s['gap'] / 100:.2f}", self.typed_gap)
             else: self.reset()
         else: self.message = "ESC closes the settings."
         if self.rows[self.cur[0]][0] != "interlude":    # undone away
             self.panel = None
-        elif self.panel is not None: self.panel = min(self.panel, len(self.fields()) - 1)
+        elif self.panel is not None: self.panel = f - 1 if gapped and "Pitch Pipe Gap" not in self.fields() else min(self.panel, len(self.fields()) - 1)      # the note was undone away, and the gap with it
 
     def typed_time(self, text, which):
         """The start or end of a card, as it was typed: minutes:seconds in video time. which: 'time' for the start, 'until' for the end.
@@ -1991,7 +2024,8 @@ class Editor:
         if self.panel is not None and self.view == "screen":
             return [*ui.fold(self.message, width, 0), *key_groups(width, player(*restart), ("Screen", ("t", "screen appearance time"), about))]
         if self.panel is not None:
-            return [*ui.wrapped(self.message, width), *keys(("t", "card appearance time"), *[("p", "preview")] * (self.panel in (3, 4)), *[("p", "play the note"), ("DELETE", "turn it off")] * (self.fields()[self.panel] == "Pitch Pipe" and lf.pitch(self.rows) is not None), about)]
+            return [*ui.wrapped(self.message, width), *keys(("t", "card appearance time"), *[("p", "preview")] * (self.panel in (3, 4)), *[("p", "play the note"), ("DELETE", "turn it off")] * (self.fields()[self.panel] == "Pitch Pipe" and lf.pitch(self.rows) is not None),
+                                                      *[(", .", "adjust timing"), ("< >", "fine adjust")] * (self.fields()[self.panel] == "Pitch Pipe Gap"), *[("DELETE", "no gap")] * (self.fields()[self.panel] == "Pitch Pipe Gap" and lf.gap(self.rows) is not None), about)]
         if self.view == "one":
             off = counting.away(self.beats, self.when(self.cur) / 100) if self.beats and not self.audio.playing else None; note = []
             if off is not None and off >= 0.25:         # closer than that is how people sing

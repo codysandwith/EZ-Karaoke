@@ -40,15 +40,16 @@ def for_sizes(screens, own, marked):
     return [sizes.ticks(o["count"]) + tuple((m, tuple("".join(t for t, _ in w) for w in l)) for l, m in zip(s, ms)) for s, o, ms in zip(screens, own, marked)]
 
 
-def silences(screens, between, own, beats, one, shift, title, outro, length, draw=0, quiet=None):
+def silences(screens, between, own, beats, one, shift, title, outro, length, draw=0, quiet=None, gap=None):
     """Seconds of silence to add: (at the start, at the end). length: up to where the song is heard, see lf.end(). draw: seconds to give the first lyrics for being drawn, see drawing_room().
-    quiet: what quiet() gives, if the Pitch Pipe plays."""
+    quiet: what quiet() gives, if the Pitch Pipe plays at the very start. gap: the Pitch Pipe Gap, if it has one, see lf.gap()."""
     first = screens[0][0][0][0][1]; cards = between.get(-1, [])
     count = counting.count_in(own[0], beats, one, first, None)
     asked = own[0]["appears"]
     pad = counting.silence(first, count, asked and asked / 100, shift, [(t, s["kind"] == "title") for _, t, s in cards], title, draw)
     if quiet is not None:                               # the Pitch Pipe doesn't play through the first word or the count-in either
         pad = max(pad, pitch.ROOM - min([quiet, first] + count[:1] * (own[0]["sound"] != "none")))
+    if gap is not None: pad = max(pad, pitch.LONG + gap / 100 - first)       # room for the whole note. It plays over whatever is there
     last = between.get(len(screens) - 1, [])
     tail = 0.0
     if last and last[-1][2]["kind"] == "outro":
@@ -241,8 +242,8 @@ def on_the_beat(project):
 
 
 def quiet(project, rows):
-    """Seconds of quiet that the karaoke track begins with, for the Pitch Pipe. None if that is off."""
-    if lf.pitch(rows) is None: return None
+    """Seconds of quiet that the karaoke track begins with, for the Pitch Pipe. None if that is off, or has a gap: then it needs no quiet."""
+    if lf.pitch(rows) is None or lf.gap(rows) is not None: return None
     start = at = lf.start(rows) / 100
     while True:                                         # quiet up to where another track takes over: that one may begin with quiet, too
         there = pitch.quiet(project.track_file(project.track_at(round(at * 100))) or project.song, at); after = next((c / 100 for c, _ in project.tracks() if c / 100 > at), None)
@@ -258,11 +259,11 @@ def arrange(project, settings, kind, length, rows=None, draw=None):
     rows = rows or rows_of(project, kind); start = lf.start(rows) / 100; length = lf.end(rows, length * 100) / 100 - start
     screens, between, own, marked = read(project, kind, rows); beats, one = on_the_beat(project); shift = project["full_song_shift"]
     if start: beats = beats and [b - start for b in beats]
-    pad, tail = silences(screens, between, own, beats, one, shift, settings["minimum_title_card_time"], settings["minimum_outro_card_time"], length, draw, quiet(project, rows))
+    pad, tail = silences(screens, between, own, beats, one, shift, settings["minimum_title_card_time"], settings["minimum_outro_card_time"], length, draw, quiet(project, rows), lf.gap(rows))
     size = project["font_size"][kind]
     if size == "automatic": size = sizes.automatic(kind, for_sizes(screens, own, marked))[0]
     shown, graphics, hits, who = lay_out(kind, size, screens, between, own, marked, beats, one, pad, length + pad + tail, shift, settings["minimum_title_card_time"], draw)
-    if (note := lf.pitch(rows)) is not None: hits.insert(0, (pitch.AT, f"pitch {lf.note_name(note)}"))
+    if (note := lf.pitch(rows)) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), screens[0][0][0][0][1] + pad), f"pitch {lf.note_name(note)}"))
     return size, shown, graphics, hits, who, start, pad, tail
 
 
