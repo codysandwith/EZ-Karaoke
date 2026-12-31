@@ -1377,12 +1377,13 @@ class Editor:
         return "the first click" if self.settings(0)["sound"] != "none" and self.timing()[0].get(0, ([],))[0] else "the first word"
 
     def suggest_pitch(self):
-        """Set the Pitch Pipe to the note of the first word (or its first syllable), as it is heard in the split vocals. If none is heard, it starts at C4."""
+        """Set the Pitch Pipe to the note of the first word (or its first syllable), as it is heard in the split vocals. If that isn't steady, it may be from a word after it: see pitch.suggest(). If none is heard, it starts at C4."""
         r = next(i for i, x in enumerate(self.rows) if x[0] == "line"); word = lf.whole(self.rows[r][1][0]); vocals = self.project.stem(self.project["split_vocals"])
-        a, b = [*[t for _, t in self.sung_words()][:2], self.audio.length][:2]; heard = pitch.hear(vocals, a / 100, b / 100) if vocals else None; change = "Left and right change it."
+        sung = self.sung_words(); times = [t / 100 for _, t in sung] + [self.audio.length / 100]; heard = pitch.suggest(vocals, list(zip(times, times[1:]))) if vocals else None; change = "Left and right change it."
         if not vocals: self.set_pitch(60, f"The vocals haven't been split, so the app can't hear the first word. This is just a C4. {change}")
         elif not heard: self.set_pitch(60, f"No clear note was heard in '{word}'. This is just a C4. {change}")
         elif heard[1]: self.set_pitch(heard[0], f"'{word}' is sung on {lf.note_name(heard[0])}. {change}")
+        elif heard[2]: self.set_pitch(heard[0], f"Not sure: '{word}' has no steady note, but '{sung[heard[2]][0]}' is sung on {lf.note_name(heard[0])}. {change}")
         else: self.set_pitch(heard[0], f"Not sure: '{word}' may be sung on {lf.note_name(heard[0])}. {change}")
 
     def values(self):

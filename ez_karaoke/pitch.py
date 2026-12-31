@@ -17,7 +17,10 @@ RECORDED = {lf.read_note(f.stem): f for f in sorted((HERE / "pitch_pipe").glob("
 LOWEST, HIGHEST = min(RECORDED) - NEAR, max(RECORDED) + NEAR
 STEADY = 0.55               # a word with less of it on its note than this: the note is a guess
 CLEAR = 0.2                 # how far a moment may be from a pure tone (0) to have a note
+PURER = 0.04                # so much closer to a pure tone, and the note is an octave lower
 FEWEST = 5                  # moments with a note that it takes, each 0.01 s
+HELD, PART, LEAST = 0.2, 1 / 3, 0.08      # a note is held if it is steady for this many seconds, or for this much of the word, but never for less than the last
+NEXT = 5                    # so many words after the first are searched for a held note
 
 
 def begins(gap, heard, top=0):
@@ -77,20 +80,46 @@ def pitches(x, rate, low=65, high=1000, size=2048):
         a, b = int(rate / high), min(size - 2, int(rate / low)); good = np.flatnonzero(c[a:b] < 0.15)
         t = a + (good[0] if len(good) else c[a:b].argmin())
         while t + 1 < b and c[t + 1] < c[t]: t += 1
+        # a strong overtone makes half a wave look like a whole one. The whole one is twice as long, and fits a lot better
+        if len(good) and 2 * t + 3 < b and c[twice := 2 * t - 3 + c[2 * t - 3:2 * t + 4].argmin()] < c[t] - PURER: t = twice
         bend = c[t - 1] - 2 * c[t] + c[t + 1]           # between two samples: the lowest point of the curve through three of them
         out.append((rate / (t + (0.5 * (c[t - 1] - c[t + 1]) / bend if bend else 0)), c[t]))
     return np.array(out).reshape(-1, 2)
 
 
-def hear(vocals, a, b):
-    """The note that is sung from a to b (seconds) in this file: (note, is that sure?), or None if no note can be heard."""
+def moments(vocals, a, b):
+    """What is sung from a to b (seconds) in this file, 1.5 s at most: a note for every hundredth of a second, with decimals, and NaN where there is none."""
     import soundfile as sf
     try:
         with sf.SoundFile(str(vocals)) as f:
             rate = f.samplerate; f.seek(min(f.frames, round(max(0, a - 0.03) * rate)))
             x = f.read(round((min(1.5, max(0.25, b - a)) + 0.1) * rate), always_2d=True).mean(1)
-    except (OSError, RuntimeError): return None
-    found = pitches(x, rate); found = found[found[:, 1] < CLEAR]
-    if len(found) < FEWEST: return None
-    notes = 69 + 12 * np.log2(found[:, 0] / 440); middle = np.median(notes)
+    except (OSError, RuntimeError): return np.array([])
+    found = pitches(x, rate); return np.where(found[:, 1] < CLEAR, 69 + 12 * np.log2(found[:, 0] / 440), np.nan)
+
+
+def hear(vocals, a, b):
+    """The note that is sung from a to b (seconds) in this file: (note, is that sure?), or None if no note can be heard."""
+    notes = moments(vocals, a, b); notes = notes[~np.isnan(notes)]
+    if len(notes) < FEWEST: return None
+    middle = np.median(notes)
     return round(float(middle)), bool(np.mean(abs(notes - middle) < 0.5) >= STEADY)
+
+
+def held(vocals, a, b):
+    """The note that is held the longest from a to b, or None if none is held long enough: when the voice only slides, for instance."""
+    notes = moments(vocals, a, b); best = notes[:0]
+    for i in range(len(notes)):
+        j = i + len(best) + 1                           # only a longer one matters
+        while j <= len(notes) and np.ptp(notes[i:j]) <= 1: best = notes[i:j]; j += 1       # never true with a NaN in it
+    return round(float(np.median(best))) if len(best) >= 100 * max(LEAST, min(HELD, PART * (b - a))) else None
+
+
+def suggest(vocals, words):
+    """The note to begin the song with: (note, is that sure?, which word it is from), or None if no note can be heard. words: [(start, end)] in seconds, from the first one on.
+    If the first word isn't steady, it is the note that is held in it, or else in one of the next words. If there is none, the middle of what is heard in the first."""
+    first = hear(vocals, *words[0])
+    if first and first[1]: return *first, 0
+    for n, word in enumerate(words[:NEXT + 1]):
+        if (note := held(vocals, *word)) is not None: return note, False, n
+    return (*first, 0) if first else None

@@ -86,6 +86,43 @@ def test_it_says_so_when_there_is_nothing_to_hear():
     e = track(start(), "a (Vocals).wav", "split_vocals", (10, None), *[(.1, n) for n in (50, 53, 56, 59, 62)]); on_pitch(e); press(e, "right"); assert "Not sure" in e.message, e.message
 
 
+SLIDE = [(.05, n / 2) for n in range(100, 120)]          # a second of it, from D3 to B3, and nothing is held
+
+
+@pytest.mark.parametrize("parts, note, word", [
+    ([(.5, 56), (2, 60)], 56, None),                                            # steady: just that, whatever comes after it
+    ([*SLIDE[:6], (.2, 57), (2, 60)], 57, "one"),                               # it ends on a note that is held
+    ([*SLIDE[:10], (.5, 60), (2, 64)], 60, "two"),                              # it only slides: the next word
+    ([(.5, None), (.5, None), (.5, 62), (2, 64)], 62, "three"),                 # nothing to hear in the first two
+    ([*SLIDE[:10], (9, None)], 52, "one")])                                     # nothing is held anywhere: the middle, as it is heard
+def test_a_first_word_that_isnt_steady(parts, note, word):
+    e = track(start("[Hi@0:00.00]\n\none@0:10.00 two@0:10.50 three@0:11.00 four@0:11.50\n", cards=False), "a (Vocals).wav", "split_vocals", (10, None), *parts); on_pitch(e); press(e, "right")
+    assert there(e) == 100 and abs(next(r[3]["pitch"] for r in e.rows if r[0] == "interlude") - note) <= (word == "one" and note == 52), e.message
+    assert e.message.startswith("Not sure") == bool(word) and ("'one' has no steady note, but" in e.message) == (word in ("two", "three")), e.message
+    assert f"'{word or 'one'}' " + ("may be sung on" if word == "one" else "is sung on") in e.message, e.message
+
+
+def test_only_the_next_few_words_are_searched():
+    words = [(n / 2, n / 2 + .5) for n in range(10)]; heard = {}
+    def held(_, a, b): heard[a] = b
+    with pytest.MonkeyPatch.context() as m: m.setattr(pitch, "held", held); m.setattr(pitch, "hear", lambda *_: None); assert pitch.suggest(None, words) is None
+    assert list(heard) == [n / 2 for n in range(pitch.NEXT + 1)]
+
+
+def test_a_blip_isnt_held(tmp_path):
+    """However short the word is."""
+    assert pitch.held(sing(tmp_path / "a.wav", (1, None), (.05, 60), (1, None)), 1, 1.1) is None and pitch.held(sing(tmp_path / "b.wav", (1, None), (.3, 60), (1, None)), 1, 1.3) == 60
+    assert pitch.held(tmp_path / "none.wav", 0, 1) is None
+
+
+@pytest.mark.parametrize("note", [45, 52, 64, 72])
+def test_a_strong_overtone_isnt_the_note(tmp_path, note):
+    """When the one an octave higher is much louder than the note itself, as in some rock singing."""
+    x = np.arange(RATE) / RATE; x = sum(loud * np.sin(2 * np.pi * hz(note) * k * x) for k, loud in ((1, .05), (2, .3), (3, .05), (4, .1)))
+    sf.write(tmp_path / "a.wav", x, RATE); first = pitch.pitches(x, RATE)
+    assert pitch.hear(tmp_path / "a.wav", 0, 1) == (note, True) and pitch.held(tmp_path / "a.wav", 0, 1) == note, first[:3]
+
+
 def test_enter_opens_nothing():
     e = on_pitch(start(SONG, cards=False)); press(e, CR); assert e.asked is None and note(e) == 56 and not e.undo and lit(e).strip() == "Pitch Pipe"
     assert "Enter" not in " ".join(v for _, v in editor.CARD_HELP)
