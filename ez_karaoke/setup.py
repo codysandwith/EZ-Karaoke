@@ -1,14 +1,15 @@
 """Is everything the app needs here? Installs the Python packages if they are missing, and says what else to do.
 
-Started by the launchers in the main folder, before the app. Uses nothing but Python itself.
+Started by the launcher in the main folder, before the app. Uses nothing but Python itself.
 Exit code 0: ready.
 """
 import ctypes.util, datetime, os, platform, random, re, shutil, subprocess, sys
 
-from .paths import APP, PYTHON, SETTINGS, SETTINGS_SCHEMA, STANDARD, VENV, VERSION
+from .paths import APP, HERE, PYTHON, SETTINGS, SETTINGS_SCHEMA, STANDARD, VENV, VERSION
 
 READY = VENV / "ready.txt"                              # what was installed, once that worked
 NEEDS = APP / "requirements.txt"
+LOW, HIGH = (HERE / "python.txt").read_text(encoding="ascii").split()      # the Python versions the app runs on, such as 3.10 and 3.14. The launchers read them there too
 SYSTEM = {"Windows": "windows", "Darwin": "mac"}.get(platform.system(), "linux")
 NEWER = f"Error, version {VERSION} cannot be run - the app has already been upgraded to a newer version"
 PATH_HELP = "Then close this window and start again, so it notices."
@@ -25,8 +26,8 @@ def said(*cmd):
 
 def check_python():
     """Is this a Python the app runs on, and not on a Mac with an Intel processor? Returns what to do about it, or None if it's fine."""
-    if not (3, 10) <= sys.version_info[:2] <= (3, 14):
-        return "Install Python 3.10 to 3.14. Newer ones have not been tried yet: on https://www.python.org/downloads/ pick 3.14."
+    if not int(LOW.split(".")[1]) <= sys.version_info[1] <= int(HIGH.split(".")[1]):
+        return f"Install Python {LOW} to {HIGH}. Newer ones have not been tried yet: on https://www.python.org/downloads/ pick {HIGH}."
     if SYSTEM == "mac" and platform.machine() == "x86_64":
         return "PyTorch, which times the words, no longer supports Macs with an Intel processor."
 

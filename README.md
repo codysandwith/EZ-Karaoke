@@ -73,8 +73,8 @@ In all, the first setup downloads about 6.5 GB with an NVIDIA card, and about 4 
 4. **The vocal models.** Open Ultimate Vocal Remover. In its Choose Model list, pick Download More Models: that opens the Download Center. Search it for "Deux" and for "Karaoke", and download these two. EZ Karaoke was built and tested with them:
    - **Mel-Band Roformer Deux**, by becruily (`becruily_deux.ckpt`). It gives the vocals and the music.
    - **BS-Roformer Karaoke**, by anvuew (`karaoke_bs_roformer_anvuew.ckpt`). Optional: a second split that leaves the backing vocals in the music.
-5. **EZ Karaoke.** Download it from [Releases](https://github.com/codysandwith/EZ-Karaoke/releases) (the `.zip`), and unpack it anywhere you like. The folder only holds the app. The Python packages and your settings go in a folder `EZ Karaoke` in your home folder, such as `C:\Users\you\EZ Karaoke`. The speech model, your graphics and your projects go there too, unless you pick another Data Directory in the Settings, for example on a drive with more room.
-6. Double-click `EZ-Karaoke.bat`. If Windows warns that it doesn't know this program, click More info, then Run anyway. The first time, it checks for the programs above and offers to install its Python packages. That is a big download, and only needed once.
+5. **EZ Karaoke.** Download it from [Releases](https://github.com/codysandwith/EZ-Karaoke/releases) (the `.zip`), and unpack it anywhere you like, except in `C:\Program Files`. That gives a folder `EZ-Karaoke`, which only holds the app. The Python packages and your settings go in a folder `EZ Karaoke` in your home folder, such as `C:\Users\you\EZ Karaoke`. The speech model, your graphics and your projects go there too, unless you pick another Data Directory in the Settings, for example on a drive with more room.
+6. Double-click `EZ-Karaoke.exe`. To keep it at hand, right-click its icon on the taskbar while it runs, and pick Pin to taskbar. If Windows warns that it doesn't know this program, click More info, then Run anyway. The first time, it checks for the programs above and offers to install its Python packages. That is a big download, and only needed once.
 
 If it says that ffmpeg can't make MP4 files although you installed the right one: Ultimate Vocal Remover's folder holds an ffmpeg of its own that can't, and Windows uses whichever comes first on the PATH. To put yours first, press the Windows key, type "environment variables", and open "Edit environment variables for your account". Select Path and click Edit. Select the line that ends in "Ultimate Vocal Remover 6" and click Move Down until it is the last one. Click OK, then start EZ Karaoke again.
 
@@ -89,15 +89,15 @@ Not tried on a Mac, so take this as a starting point. Apple Silicon only.
 ### Upgrading
 
 1. Close EZ Karaoke.
-2. Download the new version and unpack it, in a folder of its own.
+2. Download the new version and unpack it somewhere else than the old one.
 3. Start it. It has the same settings, graphics, speech model and projects, and only downloads the Python packages that changed.
-4. Delete the folder of the old version. Nothing of yours is in it.
+4. Delete the folder of the old version. Nothing of yours is in it, unless you put it there: a `settings.yml` next to the launcher, or a Data Directory in that folder.
 
 Going back to an older version isn't supported. If a newer version has changed how the settings are stored, an older one says so and stops, without changing anything.
 
 What is yours is in these places:
 
-- **`EZ Karaoke` in your home folder:** `settings.yml` with your settings, `.venv` with the Python packages, and `log.txt`. These always stay there.
+- **`EZ Karaoke` in your home folder:** `settings.yml` with your settings, `.venv` with the Python packages, `log.txt`, and on Windows `window.txt` with the size and place of the window. These always stay there.
 - **The Data Directory:** `graphics`, `models` (the speech model) and `projects`. It is that same folder until you pick another one, in the Settings under Directories. The app can then move everything there for you.
 
 ## Using it
@@ -175,6 +175,7 @@ If you feel a type of way about the use of AI in application development or for 
 - Python, PyTorch, torchaudio, NumPy, Pillow, PyYAML, sounddevice (with PortAudio) and soundfile (with libsndfile).
 - The Stick count-in sound is one hit of [Drumsticks #2](https://bigsoundbank.com/drumsticks-2-s1489.html) by Joseph Sardin, BigSoundBank.com (CC0).
 - The Pitch Pipe is a Hohner Super 64 harmonica from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0).
+- The icon is made of two free ones: a hammer from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0) and a microphone from [Tabler Icons](https://tabler.io/icons) (MIT). Their licenses are in [icon licenses.txt](launcher/icon%20licenses.txt).
 - Twelve songs that were timed by hand, long before this program existed. That was careful, tedious work, and only roughly exact. The automatic timing was scored against them: as a guide, not as perfect truth. The ear has the final say.
 
 ## For developers
@@ -182,7 +183,9 @@ If you feel a type of way about the use of AI in application development or for 
 - The code is a Python package, `ez_karaoke/`, and the tests are in `tests/`. Install the tools once, with the Python in `.venv`: `python -m pip install -r requirements-dev.txt`. After a change, run `python tools/check.py`: it runs the tests ([pytest](https://pytest.org)) and the linter ([ruff](https://docs.astral.sh/ruff/)).
 - One test file, or the tests with a word in their name: `python -m pytest tests/test_ui.py`, `python -m pytest -k count_in`.
 - It can be installed with pip too: `pip install .` in this folder gives a command `ez-karaoke`. For an NVIDIA graphics card, install PyTorch for it first: the launchers do that by themselves, pip doesn't.
-- To keep a copy for development apart from the app you use: put a `settings.yml` next to the launchers, which may be empty except for `schema_version: 1`. Then everything stays in that folder: the settings, `.venv`, the graphics, the speech model and the projects.
+- To keep a copy for development apart from the app you use: put a `settings.yml` next to the launcher, which may be empty except for `schema_version: 1`. Then everything stays in that folder: the settings, `.venv`, the graphics, the speech model and the projects.
+- `EZ-Karaoke.exe`, the Windows launcher, is made of `launcher/EZ-Karaoke.cs` and the icon next to it. After changing those, run `python tools/launcher.py` on Windows: it uses the compiler that Windows comes with.
+- An update replaces the folder `app` and nothing else, so everything that belongs to a version is in there. In this folder there is no `app`: the code is next to the launcher, and it starts the same way.
 - To see if it works with another Python, such as one that just came out: run `tools/try_python.py` with that Python, for example `py -3.15 tools/try_python.py`. It installs everything in a temporary folder (up to 3 GB), runs the tests and the linter, and times the words and beats of a song from one of your projects with the real speech model. When it all works, it says which files to change.
 - To make the files for a release: `python tools/package.py`. It reads the last commit and writes them to `dist/`.
 

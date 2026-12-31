@@ -34,6 +34,7 @@ models/
 settings.yml
 /log.txt
 /last_folder.txt
+/window.txt
 
 # The user's own pictures, and the ones imported into the app
 assets/

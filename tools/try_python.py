@@ -26,7 +26,7 @@ from ez_karaoke import setup, work
 
 APP = setup.PYTHON      # the Python the app runs on now
 CLOSE = 0.05            # seconds two times of the same word or beat may differ
-WRITTEN_IN = ("EZ-Karaoke.bat", "ez_karaoke/start.sh", "ez_karaoke/setup.py", "pyproject.toml", "README.md")
+WRITTEN_IN = ("ez_karaoke/python.txt", "pyproject.toml", "README.md")
 
 
 def run(*cmd: object) -> bool:
