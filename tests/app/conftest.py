@@ -98,7 +98,7 @@ def build_it(room, settings, p):
     one = s["Screens 1"].replace("count 4 beats", "count 4 beats | sound click").replace("three\nfour", "three\n\n_four")
     p.lyrics.save(w.replace("nine@0:08.00", "nine@0:22.50").replace("@0:15.99", "@0:23.00"), {"Screens 1": one, "Screens 2": s["Screens 2"]})
     w = re.sub(r"(Copyright.n\{label\})@[\d:.]+", r"\1@0:23.00", p.lyrics.words.read_text(encoding="utf-8")); p.lyrics.words.write_text(w, encoding="utf-8")
-    press(settings, app.project_screen, "8", "?The downbeat isn't set", "?of silence at the start", "?of silence at the end", "@Adding", "?Minimum Time (s)\" under \"Edit Title Card", CR, "?MP4 / MP3+G / Both", "@Format", "left", "left", "left", "!.zip", CR, CR, "right",
+    press(settings, app.project_screen, "8", "?The downbeat isn't set", "?of silence at the start", "?of silence at the end", "?Title Card configured minimum      5.0 s", "?Count-in, 4 beats", "?Covered by the song's own intro", "?Outro Card configured minimum      5.0 s", "?MP4 / MP3+G / Both", "@Format", "left", "left", "left", "!.zip", CR, CR, "right",
           "@Make Karaoke", "?Done", "?.zip", CR, ESC, args=(p,))
 
 

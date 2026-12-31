@@ -44,8 +44,8 @@ def test_when_a_screen_appears():
 
 
 def test_how_much_silence():
-    assert counting.silence(1, [], None, 0, [(0, True)], 5) == 5 and counting.silence(1, [], None, 0, [(0, True)], 5, 3.5) == 7.5      # the Title Card keeps its 5 seconds, the lyrics get 3.5 instead of 1
-    assert counting.silence(8, [], None, 0, [(0, True)], 5) == 0 and counting.silence(8, [], None, 0, [(0, True)], 5, 9.5) == 8.5 and counting.silence(2, [], None, 0, [(0, False)], 5, 3.5) == 2.5 and counting.silence(3, [1.5], None, 0, [], 5, 3.5) == 3.2
+    assert counting.silence(1, [], None, 0, [(0, True)], 5)[0] == 5 and counting.silence(1, [], None, 0, [(0, True)], 5, 3.5)[0] == 7.5      # the Title Card keeps its 5 seconds, the lyrics get 3.5 instead of 1
+    assert counting.silence(8, [], None, 0, [(0, True)], 5)[0] == 0 and counting.silence(8, [], None, 0, [(0, True)], 5, 9.5)[0] == 8.5 and counting.silence(2, [], None, 0, [(0, False)], 5, 3.5)[0] == 2.5 and counting.silence(3, [1.5], None, 0, [], 5, 3.5)[0] == 3.2
 
 
 def test_room_to_draw():
@@ -60,7 +60,7 @@ def test_silence_to_draw_the_first_lyrics():
     assert 2 < needs < room <= needs + .02, (needs, room)
     pad = round((4 + room) * 100)
     assert e.lead == pad and e.appears(0) == 500 - pad and not e.drawn()[(0,)][1] and "only up for 5.0" in e.drawn()[0][1], (e.lead, pad, e.appears(0), e.drawn())
-    assert f"~ {pad / 100:.1f} s of silence, added so there is time for the Title Card and the MP3+G to draw the first lyrics ~" in look(e) and "[0:05.00] ---" in look(e), look(e)
+    assert f"~ {pad / 100:.1f} s of silence ~" in look(e) and "Title Card configured minimum" in look(e) and "Drawing the first lyrics (MP3+G)" in look(e) and "[0:05.00] ---" in look(e), look(e)
     assert editor.RED + "---" not in "\n".join(e.draw(140, 40))
     # the MP4 shares these screens, so it gets the same silence: the Karaoke Editor shows both
     for kind in pj.KINDS:
@@ -87,7 +87,7 @@ def test_silence_with_a_count_in():
     e = sure(TITLE + "[screen | count 4 seconds]\n" + big(3))
     needs = e.room(e.laid_out())
     assert e.lead == round((6 + needs) * 100) and e.appears(0) == 500 - e.lead and not e.drawn()[(0,)][1], (e.lead, needs)      # the count-in starts 1 s before the song
-    assert "for the Title Card, the count-in and the MP3+G to draw the first lyrics ~" in look(e) and e.count_ins()[0][0][0] == -100, look(e)
+    assert all(what in look(e) for what in ("Title Card configured minimum", "Count-in, 4 seconds", "Drawing the first lyrics (MP3+G)")) and e.count_ins()[0][0][0] == -100, look(e)
 
 
 def test_silence_with_a_full_song_shift():
@@ -111,7 +111,7 @@ def test_silence_without_a_title_card_minimum():
     # a Title Card with no minimum stays up as long as it was
     assert e.lead == pad - 500 and e.appears(0) == 100 - e.lead and not e.drawn()[(0,)][1] and "only up for 1.0" in e.drawn()[0][1], (e.lead, e.drawn())
     press(e, "0")
-    assert f"~ {e.lead / 100:.1f} s of silence, added so there is time for the Title Card and the MP3+G to draw the first lyrics ~" in look(e), look(e)
+    assert f"~ {e.lead / 100:.1f} s of silence ~" in look(e) and "Drawing the first lyrics (MP3+G)" in look(e) and "configured minimum" not in look(e), look(e)
 
 
 def test_lyrics_that_come_up_at_once():

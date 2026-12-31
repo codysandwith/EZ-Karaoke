@@ -5,7 +5,7 @@
 import os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 
-from . import cards, cdg, covers, images, log, lyricfile as lf, memory, project as pj, sizes, songinfo, speech, ui
+from . import cards, cdg, counting, covers, images, log, lyricfile as lf, memory, project as pj, sizes, songinfo, speech, ui
 from .browse import LYRIC_SORTS, Place, browse, choose, plain
 from .paths import BANNER, LAST, VERSION
 from .project import KINDS, Project, Settings
@@ -882,11 +882,15 @@ def project_builder(keys, settings, p):
             for t in texts: said.setdefault(t, []).append(kd)
         notes = [("" if len(kds) == len(files) else sizes.NAMES[kds[0]] + ": ") + t for t, kds in said.items()]
         quiet = {}
-        for kd, (_, *silence) in looked.items():
-            for s, where in zip(silence, ("start", "end")):
-                if s: quiet.setdefault((where, f"{s:.1f}"), []).append(kd)
+        for kd, (_, *silence, start, end) in looked.items():
+            for s, where, parts in zip(silence, ("start", "end"), (start, end)):
+                if s: quiet.setdefault((where, f"{s:.1f}", counting.tenths(s, parts)), []).append(kd)
         rows = [format_row("Format", p["make"]), Row("DiscID", quote(p["disc_id"])), Row("File name", p.base(settings))]
-        rows += [Row(f"Adding {s} s of silence at the {where}" + ("" if len(kds) == len(files) else f" of the {sizes.NAMES[kds[0]]}")) for (where, s), kds in quiet.items()] + [Row("Make Karaoke")]
+        line = lambda text="": Row(text, fixed=True); names = max((len(what) for *_, parts in quiet for what, _ in parts), default=0)
+        for (where, s, parts), kds in quiet.items():
+            rows += [line(), line(f"Adding {s} s of silence at the {where}" + ("" if len(kds) == len(files) else f" of the {sizes.NAMES[kds[0]]}"))]
+            rows += [line(f"   {what.ljust(names)}  {part:>5} s") for what, part in parts]
+        rows += [line()] * bool(quiet) + [Row("Make Karaoke")]
         k, at = pick(keys, f"Make Karaoke: {p.name}", rows, at, (f"{YELLOW}Worth a look:{OFF}\n" + "\n".join("- " + n for n in notes)) if notes else "",
                      use=("left", "right"), screen="Project Builder")
         if k == "\x1b": return
@@ -894,11 +898,6 @@ def project_builder(keys, settings, p):
         elif k != "\r": continue
         elif at == 1: p.set(disc_id=type_text(keys, "DiscID", "", p["disc_id"]))
         elif at == 2: guard(keys, change_file_name, keys, settings, p)
-        elif at < len(rows) - 1:
-            start = "at the start" in rows[at].label; row, card_name, _, key = CARDS[0 if start else 1]
-            tell(keys, "Added silence", f"The {card_name} gets at least {settings[key]:g} s" + (", and the count-in after it needs room too. So does the Pitch Pipe, if it is on, and the MP3+G, when it has to draw the first lyrics after a graphic" if start else "")
-                 + f". {'This song is too short' if start else 'The song ends too soon'} for that by itself.\n\nTo change it, set \"{CARD_TIME}\" under \"{row}\" in the App Settings."
-                 + (" What the MP3+G needs for drawing stays: that depends on the MP3+G graphic of the Title Card and on how much is on the first screen." if start else "") + " Your song file and the timings you saved are never changed.")
         else:
             there = [f for f in files.values() if f.exists()]
             if there and not sure(keys, "Overwrite these files?", "\n".join(f"{f}   (made {time.strftime('%b %d, %H:%M', time.localtime(f.stat().st_mtime))})" for f in there), "Yes, overwrite"): continue

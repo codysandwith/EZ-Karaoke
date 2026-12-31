@@ -42,7 +42,7 @@ def test_without_a_minimum_they_just_move_it():
 def test_the_app_adds_what_the_drawing_needs(make):
     noise(); e = make(); assert e.start == 0 and e.lead > 0
     assert not red(e), red(e)
-    assert e.clock(e.appears(0)) == "0:05.00" and e.appears(0) >= 0 and "the MP3+G to draw the first lyrics" in look(e), look(e)
+    assert e.clock(e.appears(0)) == "0:05.00" and e.appears(0) >= 0 and "Drawing the first lyrics (MP3+G)" in look(e), look(e)
     for kind in pj.KINDS: assert round(build.arrange(e.project, FIVE, kind, 60)[-2] * 100) == e.lead, kind        # the finished files get the same
 
 

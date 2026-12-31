@@ -17,9 +17,9 @@ def test_files_and_silence(settings, built):
     p = built
     mp4, z = p.files(settings).values()
     assert mp4.exists() and z.exists() and mp4.name == "0007 - No_body - Made Up.mp4"
-    pad, tail = (build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 5, LONG))
+    pad, tail = build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 5, LONG)[:2]
     assert pad > 5 and abs(tail - 4) < .01, (pad, tail)
-    assert build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 3, LONG) == (pad, round(tail - 2, 2))
+    assert build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 3, LONG)[:2] == (pad, round(tail - 2, 2))
     assert abs(work.probe(mp4)[0] - (LONG + pad + tail)) < .1, (work.probe(mp4), pad, tail)
     assert sorted(Path(n).suffix for n in zipfile.ZipFile(z).namelist()) == [".cdg", ".mp3"] and Path(zipfile.ZipFile(z).namelist()[0]).stem == "0007 - No_body - Made Up"
     x, rate = sf.read(p.folder / "build" / "audio-1.flac")
@@ -48,7 +48,7 @@ def test_every_moment_of_the_mp3g(settings, built):
 def test_karaoke_editor_has_the_same_times(settings, built):
     """The same schedule in the editor and the finished file."""
     p = built
-    pad, _ = build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 5, LONG)
+    pad, *_ = build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 5, LONG)
     ass = (p.folder / "build" / "mp4.ass").read_text(encoding="utf-8")
     ed = editor.Editor(p, "mp4", editor.Quiet(LONG * 100), settings, look=True)
     assert abs(ed.lead / 100 - pad) < .011 and [round(t, 2) for t, _ in ed.timing()[3]] == [-1, -.5, 0, .5]
@@ -79,7 +79,7 @@ def test_a_preview_of_a_card_is_what_the_file_shows(settings, go, built):
     """A preview of a card with its graphic is what the finished file shows."""
     p = built
     mp4, _ = p.files(settings).values()
-    pad, _ = build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 5, LONG)
+    pad, *_ = build.silences(*build.read(p, "mp4")[:3], p.beats, None, 0, 5, 5, LONG)
     row = next(r for r in lf.join(p.lyrics.read()[0], p.lyrics.read()[1][p.screens("mp4")]) if r[0] == "interlude" and r[3]["mp4"] != "none")
     at = row[2] / 100
     p.set(writers="Some One", make="both")
