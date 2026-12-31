@@ -67,7 +67,7 @@ def test_a_count_in_without_a_card():
 def test_silence_for_the_title_card():
     e = start("one@0:01.00 two@0:01.50\n", app=EARLY, folder=with_beats())
     assert e.lead == 630 and e.audio.extra[0] == 630, (e.lead, e.appears(0))
-    assert e.at == -630 and word(e)[0] == SHOWS and "   0:00.00 / 1:06.30" in look(e) and "~ 6.3 s of silence, added so there is time for the Title Card and the count-in ~" in look(e), look(e)
+    assert e.at == -630 and word(e)[0] == SHOWS and "   0:00.00 / 1:06.30" in look(e) and "~ 6.3 s of silence ~" in look(e) and "Title Card configured minimum" in look(e) and "Count-in, " in look(e), look(e)
     assert "Nobody  0:00.00 ]" in look(e) and "Nobody at 0:00.00" in look(e) and "[0:05.00]" in look(e) and "-0:" not in look(e), look(e)
     old = text(e)
     press(e, "down", CR, *["up"] * 9, "down")

@@ -3,6 +3,9 @@ import bisect
 
 MEASURE = 4
 LEAD = 1.0                  # a screen appears this long before its first word
+# what added silence can be made of, as it is shown
+TITLE, LYRICS, DRAWING, COUNT, PIPE, GAP = "Title Card configured minimum", "Showing the first lyrics", "Drawing the first lyrics (MP3+G)", "Count-in", "Pitch Pipe", "Pitch Pipe Gap"
+OUTRO, ENDS, INTRO, ENDING, SHIFT, LAST = "Outro Card configured minimum", "Outro Card set to end after the song", "Covered by the song's own intro", "Covered by the end of the song", "Full-song Shift", "Waiting for the last word"
 ROOM = 0.8                  # a count-in starts at least this long after the last word before it started
 
 
@@ -83,19 +86,39 @@ def count_in(settings, beats, one, word, sung):
     return [t for t in ticks(settings, beats, one, word) if t < word - 0.05 and (sung is None or t > sung + ROOM)]       # only what fits between the singing
 
 
+def add_up(total, parts, covered, more):
+    """The parts of some silence, so that they add up to it: [(part, seconds)]. What the song itself has room for is a part below 0, called covered.
+    more: what to call it if the parts come to less than the total. None at all if there is no silence."""
+    if total < 0.005: return []
+    left = total - sum(s for _, s in parts)
+    return [(what, s) for what, s in [*parts, (covered if left < 0 else more, left)] if abs(s) >= 0.005]
+
+
+def tenths(total, parts):
+    """What some silence is made of, as it is shown: ((part, "1.2"), ...). Rounded so that it still adds up to the total as that is shown:
+    what is left over goes to the parts that were rounded the most."""
+    out = [round(s * 10) for _, s in parts]; left = round(float(f"{total:.1f}") * 10) - sum(out); by = 1 if left > 0 else -1
+    for i in sorted(range(len(out)), key=lambda i: -by * (parts[i][1] * 10 - out[i]))[:abs(left)]: out[i] += by
+    return tuple((what, f"{n / 10:.1f}") for (what, _), n in zip(parts, out) if n)
+
+
 def silence(first, count, asked, shift, cards, minimum, draw=0):
-    """How much silence to add at the start, in seconds, so the Title Card is up for its minimum and the count-in fits.
+    """How much silence to add at the start, in seconds, so the Title Card is up for its minimum and the count-in fits: (seconds, what it is made of, as add_up() gives it).
     first, count, asked, shift: of the first screen, as for appears(). cards: [(start, is it the Title Card?)] before the lyrics.
     draw: seconds the MP3+G takes to draw the first screen, when the song starts too soon for that: see drawtime.room()."""
     up = appears(first, count, None, None, asked, shift, float("-inf"))
     k = next((k for k, c in enumerate(cards) if c[1]), None)
+    after = min([up] + [c[0] for c in cards[k + 1:]]) if k is not None else up      # what comes up right after the Title Card
     if k is None:
         pad = max(0.0, -up) if count else 0.0
     else:
-        pad = max(0.0, minimum - min([up] + [c[0] for c in cards[k + 1:]]))
-    if draw:                                            # the screen comes up this much earlier in the song, and just as late as before in the video
-        pad += max(0.0, up - appears(first, count, None, None, asked, shift, float("-inf"), draw))
-    return pad
+        pad = max(0.0, minimum - after)
+    # the screen comes up this much earlier in the song, and just as late as before in the video
+    earlier = max(0.0, up - appears(first, count, None, None, asked, shift, float("-inf"), draw)) if draw else 0.0
+    begins = count[0] if count else first; lyrics = pad > 0 and after == up         # lyrics: is it the first screen that has too little time?
+    parts = [(TITLE, minimum)] * (pad > 0 and k is not None) + ([(DRAWING, draw)] if earlier else [(LYRICS, begins - up)] * lyrics) + [(COUNT, first - begins)] * lyrics
+    pad += earlier
+    return pad, add_up(pad, parts, INTRO, SHIFT)
 
 
 def title_up(at, end, minimum):

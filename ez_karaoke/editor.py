@@ -141,6 +141,7 @@ class Editor:
         self.counted, self.sized, self.laid, self.first = (None, None), (None, None), (None, {}), (None, None)
         self.helper = drawtime.Helper(); self.measure = measure or self.helper.get
         self.lead = self.tail = 0                       # silence added at the start and end
+        self.why = [], []                               # what each of them is made of, see counting.add_up()
         self.start = lf.start(self.rows)                # where the karaoke starts in the song: at the Title Card
         self.finish = lf.end(self.rows, audio.length)   # and where it ends: when the Outro Card does, or at the end of the song
         self.earlier = False                            # listening to the part of the song before that?
@@ -199,7 +200,7 @@ class Editor:
             shown, between = lf.screens(self.rows)
             lag = self.lag / 100
             out, up, cut, hits, self.lost = {}, [], {}, [], {}
-            self.start, self.finish = lf.start(self.rows), lf.end(self.rows, self.audio.length); self.lead, self.tail = self.silence(shown, between, beats, one, draw)
+            self.start, self.finish = lf.start(self.rows), lf.end(self.rows, self.audio.length); self.lead, self.tail, *self.why = self.silence(shown, between, beats, one, draw)
             for n, rows in enumerate(shown):
                 first, last = self.when([rows[0], 0]) / 100, []
                 sung = counting.last_sung([c / 100 for r in shown[n - 1] for _, c in self.pieces(r)], first) if n else None
@@ -242,7 +243,7 @@ class Editor:
         return drawtime.room(has, up, self.measure(job), least) if job else 0
 
     def silence(self, shown, between, beats, one, draw=0):
-        """The silence the finished song gets, in hundredths: (at the start, at the end). draw: what room() gives."""
+        """The silence the finished song gets, in hundredths, and what it is made of: (at the start, at the end, parts, parts), see build.silences(). draw: what room() gives."""
         about = self.project.about(); start = lf.start(self.rows); rows = lf.from_start(self.rows)       # as build reads them
         if start: beats = beats and [b - start / 100 for b in beats]
         # the cards after each screen (-1: before the first) that have something to show: (text with placeholders filled in, start in seconds, settings)
@@ -250,9 +251,14 @@ class Editor:
         own = lf.screen_rows(rows)
         # the lyrics as build wants them: screens of lines of words of syllables, each (text, time in seconds)
         times = [[[[(t, c / 100) for t, c in w] for w in rows[i][1]] for i in s] for s in shown]
-        pad, tail = build.silences(times, {n: v for n, v in cards.items() if v}, [rows[own[n]][1] if n in own else lf.PLAIN for n in range(len(shown))], beats, one, self.lag / 100,
+        pad, tail, *why = build.silences(times, {n: v for n, v in cards.items() if v}, [rows[own[n]][1] if n in own else lf.PLAIN for n in range(len(shown))], beats, one, self.lag / 100,
                                    self.app["minimum_title_card_time"], self.app["minimum_outro_card_time"], (self.finish - start) / 100, draw, build.quiet(self.project, self.rows), lf.gap(self.rows))
-        return round(pad * 100), round(tail * 100)
+        return round(pad * 100), round(tail * 100), *why
+
+    def made_of(self, parts):
+        """The parts of some silence, as counting.add_up() gives them, with how long the count-in is behind its name."""
+        unit = self.settings(0)["unit"]; count = len(self.timing()[0].get(0, ([], ""))[0])
+        return [(f"{what}, {count} {unit if count > 1 else unit[:-1]}" if what == counting.COUNT else what, s) for what, s in parts]
 
     def with_sound(self):
         """Give the sound player the silence, the count-in sounds, the Pitch Pipe and the start and end of the finished song.
@@ -1958,12 +1964,12 @@ class Editor:
             body.append("")
         misfits = self.misfits()
         if on == len(shown) - 1 and t >= self.finish and self.tail: body.append(f"  {DIM}~ {self.tail / 100:.1f} s of silence, added so the Outro Card stays up long enough ~{OFF}")
-        why = ["the Title Card"] * any(self.rows[i][0] == "interlude" and self.rows[i][3]["kind"] == "title" for i in range(shown[0][0])) + ["the count-in"] * bool(self.settings(0)["count"])
-        if lf.pitch(self.rows) is not None: why.insert(1, "the pitch pipe")
-        why += ["the MP3+G to draw the first lyrics"] * bool(self.room(self.laid_out()))
-        # the reasons read as 'a, b and c': commas between all but the last one, and no 'and' when there is just one
         if self.before(t): body.insert(0, f"  {DIM}~ Not in the finished song, which starts at {self.clock(self.start)} with the Title Card ~{OFF}")
-        elif t < self.start and self.lead: body[:0] = [f"  {DIM}{l}{OFF}" for l in ui.wrapped(f"~ {self.lead / 100:.1f} s of silence, added so there is time for {' and '.join(filter(None, (', '.join(why[:-1]), *why[-1:])))} ~", width - 4)]
+        elif t < self.start and self.lead:
+            # what it is made of, with a ~ on both sides of every line
+            parts = counting.tenths(self.lead / 100, self.made_of(self.why[0])); names = max((len(what) for what, _ in parts), default=0)
+            lines = [f"   {what.ljust(names)}  {s:>5} s " for what, s in parts]; wide = max([30, *map(len, lines)])
+            body[:0] = [f"  {DIM}{l}{OFF}" for l in (f" {self.lead / 100:.1f} s of silence ".center(wide + 2, "~"), *(f"~{l.ljust(wide)}~" for l in lines))]
         def header(n):
             """Add the line that names screen n: its name, pin, when it appears and its count-in, and in red what is wrong with it.
             On the screen being edited, its settings follow."""
@@ -2006,7 +2012,8 @@ class Editor:
         body = list(map(margins, body))
         # in a small window the cursor stays in view. An arrow says that there is more, also when that is another screen that the arrow keys go to
         mark = sum(map(len, body[:mark])); body = [l for rows in body for l in rows]; long = len(body)
-        body, a = ui.cut(body, max(1, room), mark - room // 2)
+        above = t < self.start and self.lead and mark < room         # what the added silence is made of is above the first thing the cursor can go to: show it too
+        body, a = ui.cut(body, max(1, room), 0 if above else mark - room // 2)
         if a or on and not editing: out[-1] = ui.more(full, True)
         if a + len(body) < long or last < len(shown) - 1 and not editing: foot[0] = ui.more(full, False)
         return fit(out + body + [""] * (room - len(body)) + foot, full, height)
@@ -2373,7 +2380,7 @@ class Quiet:
 
 
 def problems(project, kind, settings, length):
-    """What isn't right about a version, for the last look before building: ([text], silence at the start, silence at the end, in seconds)"""
+    """What isn't right about a version, for the last look before building: ([text], silence at the start, silence at the end, in seconds, what the first is made of, what the second is made of)"""
     ed = Editor(project, kind, Quiet(round(length * 100)), settings, look=True, measure=drawtime.measure); out = ["No Audio set - using original audio"] * (not project.tracks())
     # called: a screen's name without 'screen ' in front, which the sentences say themselves; where: the screens that these rows are on
     _, _, cut, _ = ed.timing(); size, _, misfits = ed.size(kind); shown, _ = lf.screens(ed.rows); called = lambda n: ed.screen_name(n).removeprefix("screen "); where = lambda rows: ", ".join(called(n) for n, s in enumerate(shown) if set(s) & set(rows))
@@ -2399,4 +2406,4 @@ def problems(project, kind, settings, length):
     if ed.counts_beats():
         if not project.beats: out.append("The beats of this song aren't known, so there are no count-ins in beats.")
         elif not project["downbeat"]: out.append("The downbeat isn't set, so count-ins may land on the wrong beat. This only works for songs that are in 4/4. Either set it with Select Downbeat, or switch to time-based count-ins.")
-    return out, ed.lead / 100, ed.tail / 100
+    return out, ed.lead / 100, ed.tail / 100, *map(ed.made_of, ed.why)

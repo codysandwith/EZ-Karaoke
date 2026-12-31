@@ -114,9 +114,13 @@ def test_the_file():
     assert all(lf.pitch(lf.parse(SONG.replace("G#3", n))[0]) is None for n in ("H9", "E#3"))
 
 
-def test_the_reasons_for_the_silence_fit():
-    e = start(SONG.replace("one@", "[screen | count 2 seconds]\none@"), cards=False); page = " ".join(re.sub(r"\x1b\[[\d;]+m", "", l).strip() for l in e.draw(80, 24))
-    assert "time for the Title Card, the pitch pipe and the count-in ~" in page, page
+def test_what_the_silence_is_made_of_fits():
+    """At the top of the song, each part on a line of its own, also in the smallest window."""
+    e = start(SONG.replace("one@0:10.00", "[screen | count 2 seconds]\none@0:03.00"), cards=False, app=FIVE)
+    for size in ((80, 24), ui.SMALLEST):
+        page = [re.sub(r"\x1b\[[\d;]+m", "", l).strip() for l in e.draw(*size)]; at = next(i for i, l in enumerate(page) if "s of silence ~" in l); box = page[at:at + 5]
+        assert box[0].strip("~") == " 4.3 s of silence " and [l.strip("~ ") for l in box[1:]] == ["Title Card configured minimum      5.0 s", "Showing the first lyrics           0.3 s", "Count-in, 2 seconds                2.0 s", "Covered by the song's own intro   -3.0 s"], page
+        assert len({len(l) for l in box}) == 1 and all(l[0] == l[-1] == "~" for l in box), page
 
 
 def test_the_help_fits():
@@ -135,7 +139,7 @@ def same(e, app=APP):
 @pytest.mark.parametrize("quiet, lead", [(0, 200), (.5, 150), (3, 0)])
 def test_it_gets_two_seconds_of_quiet(quiet, lead):
     e = track(start(SONG, cards=False), "k.wav", "karaoke_audio", (quiet, None), (20, 50)); e = editor.Editor(e.project, "mp4", e.audio, APP)
-    assert same(e) == lead; press(e, "0"); assert not lead or f"{lead / 100:.1f} s of silence, added so there is time for the Title Card and the pitch pipe" in look(e), look(e)
+    assert same(e) == lead; press(e, "0"); assert not lead or f"~ {lead / 100:.1f} s of silence ~" in look(e) and "~   Pitch Pipe " in look(e) and "configured minimum" not in look(e), look(e)
 
 
 def test_the_silence_of_the_title_card_counts():

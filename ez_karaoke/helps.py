@@ -161,7 +161,7 @@ The speech model listens to the split vocals and finds when every word is sung. 
 Builds your karaoke in the selected format(s), giving you a final look at the Project Settings which will affect the naming of the file (updating them here will update them in Project Settings as well), as well as warning you about any potential foreseen problems.
 
 - Worth a look: what the app noticed, such as too many lines on a screen or card. You can go ahead anyway, but it may go wrong.
-- Added silence: the song starts too soon for the Title Card, the Pitch Pipe, the count-in or the drawing of the first lyrics in the MP3+G, or ends too soon for the Outro Card. Select the row to read more. Your song file is not changed.
+- Added silence: the song starts too soon for the Title Card, the Pitch Pipe, the count-in or the drawing of the first lyrics in the MP3+G, or ends too soon for the Outro Card.
 - A File name that you type takes the place of the Title Format, DiscID and all. / can be used to make folders. Enter a blank value to revert to the default.
 
 Files that exist are only replaced once the new ones are finished.""",

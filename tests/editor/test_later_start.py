@@ -1,4 +1,5 @@
 """A Title Card that doesn't start at 0:00.00: the karaoke starts there, later in the song."""
+import re
 import json
 
 from ez_karaoke import build, lyricfile as lf
@@ -76,8 +77,8 @@ def test_times_of_the_song():
     """They are those of the whole song, also with silence added."""
     for e in (late(), late(TIGHT, FIVE)):
         assert f"Hi  {lf.clock(starts_at(e))} ]" in look(e) and f"{lf.clock(starts_at(e))} / 1:00.00" in look(e) and "[0:29.00]" in look(e), look(e)
-        assert "s of silence ~" not in look(e).split("one")[0], look(e)
-    assert e.lead == 300 and e.at == e.top() == 2400 and "~ 3.0 s of silence, added so there is time for the Title Card ~" in look(e), look(e)
+        assert not re.search(r"~ \d+ s of silence ~", look(e).split("one")[0]), look(e)
+    assert e.lead == 300 and e.at == e.top() == 2400 and "~ 3.0 s of silence ~" in look(e) and "Title Card configured minimum" in look(e), look(e)
     types(card(e), "0:26")
     assert starts_at(e) == 2600
 
@@ -94,7 +95,7 @@ def test_playing_from_the_start_and_before():
     press(e, " ", *["left"] * 5)
     assert e.at == 0 and e.audio.t == 0
     press(e, "0")
-    assert e.at == 2400 and not e.audio.earlier and "of silence, added" in look(e), look(e)
+    assert e.at == 2400 and not e.audio.earlier and "Title Card configured minimum" in look(e), look(e)
     press(e, "right", "left")
     assert e.at == 2400 + 1000 - 1000 and e.audio.earlier
 

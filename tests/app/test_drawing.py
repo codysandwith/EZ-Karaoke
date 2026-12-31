@@ -103,7 +103,7 @@ def test_silence_gives_time_to_draw():
     first = {-1: [("Hi", 0, {**lf.CARD, "kind": "title", "mp3g": "art (mp3g).png"})]}
     def laid(draw):
         """(what lay_out() gives, the silence at the start, the picture when the first word has just lit up)"""
-        pad = round(counting.silence(1, [], None, 0, [(0, True)], 5, draw), 2); out = build.lay_out("mp3g", 19, soon, first, [lf.PLAIN], [[""] * 6], None, None, pad, 40 + pad, 0, 5, draw)
+        pad = round(counting.silence(1, [], None, 0, [(0, True)], 5, draw)[0], 2); out = build.lay_out("mp3g", 19, soon, first, [lf.PLAIN], [[""] * 6], None, None, pad, 40 + pad, 0, 5, draw)
         _, disc = cdg.compose(out[0], 19, [(a, b, str(paths.GRAPHICS / g)) for a, b, g in out[1]], 40 + pad, BLACK)
         return out, pad, play(b"".join(disc.packets), [out[0][1][2][0][1][0][0][1] / 100 + .05])[0]
     (shown, graphics, _, who), pad, half = laid(0)
