@@ -156,7 +156,7 @@ def test_the_folder_for_the_packages_is_made_first(here, ran, monkeypatch):
     assert setup.install() and ran[0][:2] == ["-m", "venv"] and ran[1][:3] == ["-m", "pip", "install"]
 
 
-@pytest.mark.parametrize("fails", ["pip install", "import numpy"])
+@pytest.mark.parametrize("fails", ["pip install", "import ez_karaoke"])
 def test_an_install_that_fails_is_tried_again_next_time(here, ran, capsys, fails):
     ran.fails = fails
     assert not setup.install() and not setup.READY.exists() and "That didn't work" in capsys.readouterr().out

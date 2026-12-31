@@ -9,3 +9,7 @@ import os
 THREADS = "OPENBLAS_NUM_THREADS"
 OURS = THREADS not in os.environ        # False: the user has set it, and it stays that way
 if OURS: os.environ[THREADS] = "1"
+
+# Where the programs and libraries are that the app needs, and which websites are real. For every part of the app, since each may start some or download something
+from .programs import fix_certificates, fix_libraries, fix_path
+fix_path(); fix_certificates(); fix_libraries()
