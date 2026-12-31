@@ -64,7 +64,7 @@ CARD_HELP = [
     ("Ends", "When it goes away. Without a time, it stays until the next thing starts. The song ends when the Outro Card does"),
     ("Pitch Pipe", "Plays the note of the first word. left right turn it on and change the note, p plays it, DELETE turns it off"),
     ("Pitch Pipe Volume", "How loud the note is. DELETE goes back to the default"),
-    ("Pitch Pipe Gap", "When to play the note, relative to the first word. Without a gap, it plays at the very start. Red: over the count-in"),
+    ("Pitch Pipe Gap", "When to play the note, relative to the first word or count-in sound. Without a gap, it plays at the very start"),
     ("Reset to default", "Only on the Title and Outro Card: back to the App Settings"),
 ]
 SEQUENCE_HELP = [
@@ -216,7 +216,7 @@ class Editor:
                 if n:
                     # words of the screen before that light up less than 0.1 s before this one comes up, or after it: they are gone too soon
                     cut[n] = [(r, k) for r in shown[n - 1] for k, (_, at) in enumerate(self.pieces(r)) if at + self.lag + 10 > round(up[n] * 100)]
-            if lf.pitch(self.rows) is not None: hits.insert(0, (pitch.begins(lf.gap(self.rows), self.when([shown[0][0], 0]) / 100, self.top() / 100), pitch.hit(self.rows, self.app["default_pitch_pipe_volume"])))
+            if lf.pitch(self.rows) is not None: hits.insert(0, (pitch.begins(lf.gap(self.rows), counting.heard(self.settings(0), beats, one, self.when([shown[0][0], 0]) / 100), self.top() / 100), pitch.hit(self.rows, self.app["default_pitch_pipe_volume"])))
             self.counted = (key, (out, [round(t * 100) for t in up], cut, hits))
         return self.counted[1]
 
@@ -1340,8 +1340,9 @@ class Editor:
         self.set("Back to the default from the App Settings.", text=standard["text"], mp4=standard["mp4"], mp3g=standard["mp3g"], pitch=None, gap=None, volume=None)
 
     def set_pitch(self, note, said=""):
-        """Set the note of the Pitch Pipe and play it. None turns it off."""
-        self.set(said or ("No pitch pipe." if note is None else f"The pitch pipe plays {lf.note_name(pitch.played(note))}."), pitch=note, **{} if note is not None else {"gap": None, "volume": None})
+        """Set the note of the Pitch Pipe and play it. None turns it off. Turned on, it begins with the usual gap."""
+        more = {"gap": None, "volume": None} if note is None else {"gap": PIPE_GAP} if lf.pitch(self.rows) is None else {}
+        self.set(said or ("No pitch pipe." if note is None else f"The pitch pipe plays {lf.note_name(pitch.played(note))}."), pitch=note, **more)
         if note is not None: self.audio.hear(note, self.loud())
 
     def loud(self):
@@ -1361,8 +1362,7 @@ class Editor:
     def set_gap(self, gap):
         """Set the Pitch Pipe Gap, in hundredths. None: the note plays at the very start."""
         if gap is None: self.set("The pitch pipe plays at the very start.", gap=None); return
-        word = lf.whole(next(x[1][0] for x in self.rows if x[0] == "line")); gap = max(0, min(WIDEST, gap))
-        self.set(f"The pitch pipe ends {gap / 100:.2f} s before '{word}'.", gap=gap)
+        gap = max(0, min(WIDEST, gap)); self.set(f"The pitch pipe ends {gap / 100:.2f} s before {self.first_heard()}.", gap=gap)
 
     def typed_gap(self, text):
         """The Pitch Pipe Gap as it was typed, in seconds. Empty: the note plays at the very start."""
@@ -1372,10 +1372,9 @@ class Editor:
         elif float(text) * 100 > WIDEST: self.message = f"It can be {WIDEST // 100} seconds at most."
         else: self.set_gap(round(float(text) * 100))
 
-    def over_count(self):
-        """Is a count-in heard while the Pitch Pipe plays? A count-in without a sound doesn't matter. A hit rings for about 0.15 s."""
-        (at, _), *others = self.timing()[3]
-        return any(at - 0.149 < t < at + pitch.LONG - 0.001 for t, _ in others)
+    def first_heard(self):
+        """What the Pitch Pipe Gap goes up to, in words: see counting.heard()."""
+        return "the first click" if self.settings(0)["sound"] != "none" and self.timing()[0].get(0, ([],))[0] else "the first word"
 
     def suggest_pitch(self):
         """Set the Pitch Pipe to the note of the first word (or its first syllable), as it is heard in the split vocals. If none is heard, it starts at C4."""
@@ -1396,10 +1395,8 @@ class Editor:
                 *[ui.volume_bar(self.loud())] * ("Pitch Pipe Volume" in self.fields()), *[self.gap_value(s["gap"])] * ("Pitch Pipe Gap" in self.fields()), ""]
 
     def gap_value(self, gap):
-        """What the Pitch Pipe Gap shows. In red if the note and the count-in are heard at the same time. That is allowed."""
-        if gap is None: return f"{pj.NONE} (plays at the very start)"
-        shown = f"{gap / 100:.2f} s before the first word"
-        return f"{RED}{shown}, over the count-in{OFF}" if self.over_count() else shown
+        """What the Pitch Pipe Gap shows."""
+        return f"{pj.NONE} (plays at the very start)" if gap is None else f"{gap / 100:.2f} s before {self.first_heard()}"
 
     def no_end(self):
         """When the card the cursor is on goes away if its end isn't set."""
@@ -1435,7 +1432,7 @@ class Editor:
             elif f == 1: self.set("Moved.", time=self.rows[self.cur[0]][2] + by * (FINE if fine else NUDGE))
             # steps of half a second, or 0.05 s for fine; with no end set, from when the next thing starts; never less than 0.5 s after the card starts
             elif f == 2: self.set("Changed when it ends.", until=max(self.rows[self.cur[0]][2] + 50, (s["until"] or self.limits(self.cur)[1]) + by * (NUDGE if fine else 50)))
-            # as for all times: , and < are earlier, so further from the first word. Without a gap, the first press gives it the usual one
+            # as for all times: , and < are earlier, so further from the first word or click. Without a gap, the first press gives it the usual one
             elif gapped: self.set_gap(PIPE_GAP if s["gap"] is None else s["gap"] - by * (FINE if fine else NUDGE))
             else: self.message = "Press t first, for when this card appears."
         elif k in ("left", "right"):
@@ -1454,7 +1451,7 @@ class Editor:
             elif f in (3, 4): self.asked = "mp4" if f == 3 else "mp3g"
             elif piped: self.message = "Left and right change the note."
             elif volume: self.ask("How loud the pitch pipe is, 0 to 100", f"{self.loud():g}", self.typed_volume)
-            elif gapped: self.ask("Seconds from the end of the note to the first word (empty = plays at the very start)", "" if s["gap"] is None else f"{s['gap'] / 100:.2f}", self.typed_gap)
+            elif gapped: self.ask(f"Seconds from the end of the note to {self.first_heard()} (empty = plays at the very start)", "" if s["gap"] is None else f"{s['gap'] / 100:.2f}", self.typed_gap)
             else: self.reset()
         else: self.message = "ESC closes the settings."
         if self.rows[self.cur[0]][0] != "interlude":    # undone away

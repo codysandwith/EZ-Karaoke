@@ -1,10 +1,11 @@
 """The Pitch Pipe: a note at the very start of the video, for the first word."""
+import json
 import re
 
 import numpy as np
 import pytest
 import soundfile as sf
-from ez_karaoke import build, editor, lyricfile as lf, pitch, sounds, ui
+from ez_karaoke import build, editor, lyricfile as lf, pitch, project as pj, sounds, ui
 from songs import APP, CR, ESC, FIVE, REDO, UNDO, lit, look, press, start, text
 
 RATE = 44100
@@ -72,7 +73,7 @@ def test_off_by_default_and_only_on_the_title_card():
 
 def test_turning_it_on_suggests_the_note():
     e = track(start(), "a (Vocals).wav", "split_vocals", (10, None), (.5, 56), (5, 60)); on_pitch(e); press(e, "right")
-    assert note(e) == 56 and "'one' is sung on G#3" in e.message and e.audio.heard == [56] and "| pitch G#3]" in text(e), (e.message, text(e))
+    assert note(e) == 56 and "'one' is sung on G#3" in e.message and e.audio.heard == [56] and "| pitch G#3 | gap 1.00]" in text(e), (e.message, text(e))
     press(e, "right"); assert note(e) == 57
     press(e, "left", "left"); assert note(e) == 55 and e.audio.heard == [56, 57, 56, 55]
     press(e, "p"); assert e.audio.heard[-1] == 55 and len(e.audio.heard) == 5
@@ -186,17 +187,18 @@ def there(e): return next(r[3]["gap"] for r in e.rows if r[0] == "interlude")
 
 def test_the_gap_is_only_there_with_a_note():
     e = on_pitch(start()); assert "Pitch Pipe Gap" not in look(e); press(e, "down"); assert lit(e).strip() == "Reset to default"
-    press(e, "up", "right"); assert "Pitch Pipe Gap      <None> (plays at the very start)" in look(e), look(e)
-    press(e, "down", "down", ","); assert there(e) == 100
+    press(e, "up", "right"); assert there(e) == 100 and "Pitch Pipe Gap      1.00 s before the first word" in look(e), look(e)       # turned on, it begins with the usual one
+    press(e, "down", "down", ","); assert there(e) == 105; press(e, "up", "up", "right"); assert there(e) == 105       # another note keeps it
+    press(e, "down", "down", "del"); assert there(e) is None and "Pitch Pipe Gap      <None> (plays at the very start)" in look(e), look(e); press(e, "up", "up", "right"); assert there(e) is None; press(e, "down", "down")
     press(e, "up", "up", "del"); assert "Pitch Pipe Gap" not in look(e) and there(e) is None and "gap" not in text(e)
-    press(e, "right"); assert there(e) is None        # turned on again, it begins without one
+    press(e, "right"); assert there(e) == 100
     f = start(); press(f, "down", CR); assert "Pitch Pipe Gap" not in look(f)
 
 
 def test_the_keys_of_the_gap():
     """, and < are earlier, as everywhere: further from the first word."""
     e = on_gap(start(SONG, cards=False)); press(e, "left"); assert there(e) is None and not e.undo
-    press(e, "."); assert there(e) == 100 and "The pitch pipe ends 1.00 s before 'one'." in e.message and "| pitch G#3 | gap 1.00]" in text(e), (e.message, text(e))
+    press(e, "."); assert there(e) == 100 and "The pitch pipe ends 1.00 s before the first word." in e.message and "| pitch G#3 | gap 1.00]" in text(e), (e.message, text(e))
     press(e, ","); assert there(e) == 105; press(e, "<"); assert there(e) == 106; press(e, ".", ">"); assert there(e) == 100
     press(e, *["."] * 25); assert there(e) == 0
     press(e, UNDO); assert there(e) == 5
@@ -221,11 +223,11 @@ def test_the_gap_in_the_file():
     assert "gap" not in lf.dump(lf.parse(GAPPED.replace(" | pitch G#3", ""))[0])
 
 
-def finished(e, app=APP):
+def finished(e, app=APP, vol=""):
     """When the note starts in the finished files, in seconds in the video. The editor has it at the same moment, and as much silence."""
     at = e.audio.extra[2][0][0] - e.top() / 100
     for kind in ("mp4", "mp3g"):
-        got = build.arrange(e.project, app, kind, 60); assert round(got[6] * 100) == e.lead and got[3][0] == (pytest.approx(at), "pitch G#3"), (got, at)
+        got = build.arrange(e.project, app, kind, 60); assert round(got[6] * 100) == e.lead and got[3][0] == (pytest.approx(at), f"pitch G#3 {vol}".strip()), (got, at)
     return at
 
 
@@ -236,10 +238,10 @@ def test_it_ends_that_long_before_the_first_word(first, gap, silence, at):
 
 
 def test_with_a_gap_it_needs_no_quiet():
-    """It plays over the music and over the count-in: that's up to who makes the karaoke."""
+    """It plays over the music: that's up to who makes the karaoke. But not over the count-in."""
     text = GAPPED.replace("one@", "[screen | count 4 seconds | sound click]\none@")
     e = track(start(text, cards=False), "k.wav", "karaoke_audio", (20, 50)); e = editor.Editor(e.project, "mp4", e.audio, APP)
-    assert e.lead == 0 and finished(e) == pytest.approx(7.4) and [round(t, 2) for t, n in e.audio.extra[2] if n == "click"] == [6, 7, 8, 9]
+    assert e.lead == 0 and finished(e) == pytest.approx(3.4) and [round(t, 2) for t, n in e.audio.extra[2] if n == "click"] == [6, 7, 8, 9]
 
 
 def test_the_gap_while_the_title_card_is_up():
@@ -266,17 +268,51 @@ def test_where_the_note_is_in_the_sound(tmp_path):
     assert loud[0] / rate == pytest.approx(2.4, abs=.02) and loud[-1] / rate == pytest.approx(4, abs=.01)
 
 
-@pytest.mark.parametrize("gap, sound, red", [("1.00", "click", True), ("0.00", "stick", True), ("1.99", "click", True), ("2.00", "click", False), ("3.00", "click", False), ("1.00", "none", False)])
-def test_a_note_over_the_count_in_is_red(gap, sound, red):
-    """The count-in is heard from 2 seconds before the first word on. It's only a warning: the note stays where it is."""
-    count = f"[screen | count 2 seconds | sound {sound}]" if sound != "none" else "[screen | count 2 seconds]"
-    e = start(GAPPED.replace("1.00", gap).replace("one@", count + "\none@"), cards=False); on_gap(e); said = f"{gap} s before the first word"
-    assert (editor.RED + said + ", over the count-in" in "\n".join(e.draw(140, 40))) == red and (said + ", over" in look(e)) == red and said in look(e), look(e)
-    assert finished(e) == pytest.approx(10 - float(gap) - pitch.LONG)
+COUNTED = GAPPED.replace("one@", "[screen | count 2 seconds | sound click]\none@")
 
 
-def test_the_count_in_of_a_later_screen_counts_only_if_it_is_there():
-    e = on_gap(start(GAPPED + "\n[screen | count 2 seconds | sound click]\nthree@0:20.00\n", cards=False)); assert "over the count-in" not in look(e)
+@pytest.mark.parametrize("sound, upto, what", [("click", 8, "the first click"), ("stick", 8, "the first click"), ("none", 10, "the first word")])
+def test_with_a_count_in_it_ends_that_long_before_the_first_click(sound, upto, what):
+    """Only if the count-in has a sound."""
+    e = on_gap(start(COUNTED.replace(" | sound click", "" if sound == "none" else f" | sound {sound}"), cards=False))
+    assert finished(e) + pitch.LONG + 1 == pytest.approx(upto) and f"1.00 s before {what}" in look(e), look(e)
+    press(e, ","); assert f"ends 1.05 s before {what}." in e.message and finished(e) + pitch.LONG + 1.05 == pytest.approx(upto)
+    press(e, CR); assert f"from the end of the note to {what} (" in look(e), look(e)
+
+
+def test_the_note_goes_where_the_first_click_goes():
+    """When the count-in is made longer, gets another sound or none, or the first word moves."""
+    e = start(COUNTED, cards=False); ends = lambda: round(finished(e) + pitch.LONG + 1, 2); assert ends() == 8
+    n = next(i for i, r in enumerate(e.rows) if r[0] == "screen"); s = e.rows[n][1]
+    def screen(**new): e.rows[n] = ("screen", {**s, **new}); e.save(); return ends()
+    assert screen(count=4) == 6 and screen(count=0) == 10 and screen(sound="none") == 10 and screen(sound="stick") == 8
+    r = next(i for i, x in enumerate(e.rows) if x[0] == "line"); e.cur = [r, 0]; press(e, CR, *[","] * 10); assert e.when([r, 0]) == 950 and ends() == 7.5
+
+
+def test_silence_for_a_note_before_the_first_click():
+    e = start(COUNTED.replace("0:10", "0:03"), cards=False); assert e.lead == 160 and finished(e) == pytest.approx(0)
+
+
+def test_the_count_in_of_a_later_screen_doesnt_matter():
+    e = on_gap(start(GAPPED + "\n[screen | count 2 seconds | sound click]\nthree@0:20.00\n", cards=False)); assert "before the first word" in look(e) and finished(e) == pytest.approx(7.4)
+
+
+# ---- gaps from before they went up to the first click
+@pytest.mark.parametrize("count, was, now", [("count 2 seconds | sound click", "3.25", "1.25"), ("count 2 seconds | sound click", "1.50", "0.00"), ("count 2 seconds", "1.50", "1.50"),
+                                             ("count 4 beats | sound stick", "3.70", "1.62"), ("name x", "2.00", "2.00")])
+def test_an_older_gap_is_converted(count, was, now):
+    """The note stays where it was, also in the undo history, unless it was over the first click."""
+    e = start(COUNTED.replace("count 2 seconds | sound click", count).replace("gap 1.00", f"gap {was}"), cards=False); p = e.project
+    (p.folder / "beats.json").write_text(json.dumps({"beats": [i * .52 for i in range(60)]})); p.set(downbeat={"word": "one", "time": 10})
+    e = on_gap(editor.Editor(p, "mp4", e.audio, APP)); press(e, "up", "left"); old = p.lyrics.words.read_text(encoding="utf-8"); assert f"gap {was} | volume 95]" in old and len(e.undo) == 1
+    folder, data = p.folder, pj.load(p.folder / p.FILE); pj.UPGRADES[1](folder, data)
+    assert p.lyrics.words.read_text(encoding="utf-8") == old.replace(f"gap {was}", f"gap {now}")
+    f = editor.Editor(p, "mp4", e.audio, APP); f.with_sound(); assert finished(f, vol="95") == pytest.approx(max(0, 10 - float(was) - pitch.LONG) if float(now) else 8 - pitch.LONG)
+    press(f, UNDO); assert f"gap {now}]" in text(f) and there(f) == round(float(now) * 100); press(f, REDO); assert f"gap {now} | volume 95]" in text(f)
+
+
+def test_without_a_gap_nothing_is_converted():
+    e = start(COUNTED.replace(" | gap 1.00", ""), cards=False); file = e.project.lyrics.words; was = file.read_text(encoding="utf-8"); pj.UPGRADES[1](e.project.folder, pj.load(e.project.folder / "project.yml")); assert file.read_text(encoding="utf-8") == was
 
 
 # ---- the Pitch Pipe Volume

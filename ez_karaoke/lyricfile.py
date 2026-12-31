@@ -11,7 +11,7 @@ join() puts the two together and split() takes them apart. Together, a song is a
                          No text and no picture: what's before it stays up. \\n in the text is a new line.
                          "title" or "outro" among the settings marks the Title and Outro Card.
                          pitch G#3, on the Title Card: the note that the Pitch Pipe plays at the very start
-                         gap 1.00, with it: the note ends that many seconds before the first word instead
+                         gap 1.00, with it: the note ends that many seconds before the first word instead, or before the first click of a count-in with a sound
                          volume 60, with it: how loud the note is, 0 to 100, instead of what the App Settings say
     ("blank",)           starts a new screen
     ("screen", settings) [screen | name Chorus | appears 0:20.00 | count 4 beats | sound click] above a screen: its name, when it comes up, if not
@@ -284,7 +284,7 @@ def pitch(rows):
 
 
 def gap(rows):
-    """The Pitch Pipe Gap: from the end of that note to the start of the first word, in hundredths. None: the note plays at the very start."""
+    """The Pitch Pipe Gap: from the end of that note to the first word, or to the first click if the count-in before it has a sound, in hundredths. See counting.heard(). None: the note plays at the very start."""
     return next((r[3]["gap"] for r in rows if r[0] == "interlude" and r[3]["kind"] == "title" and r[3]["pitch"] is not None), None)
 
 
