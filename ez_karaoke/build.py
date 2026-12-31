@@ -49,9 +49,9 @@ def silences(screens, between, own, beats, one, shift, title, outro, length, dra
         there = min(quiet, first); heard = min([there] + count[:1] * (own[0]["sound"] != "none")); need = pitch.ROOM - heard
         if need > pad + 0.005: why = counting.add_up(need, [(counting.PIPE, pitch.ROOM), (counting.COUNT, there - heard)], counting.INTRO, counting.SHIFT)
         pad = max(pad, need)
-    if gap is not None:                                 # room for the whole note. It plays over whatever is there
-        need = pitch.LONG + gap / 100 - first
-        if need > pad + 0.005: why = counting.add_up(need, [(counting.PIPE, pitch.LONG), (counting.GAP, gap / 100)], counting.INTRO, counting.SHIFT)
+    if gap is not None:                                 # room for the whole note. It may play over the song's own intro
+        begins = counting.heard(own[0], beats, one, first); need = pitch.LONG + gap / 100 - begins
+        if need > pad + 0.005: why = counting.add_up(need, [(counting.PIPE, pitch.LONG), (counting.GAP, gap / 100), (counting.COUNT, first - begins)], counting.INTRO, counting.SHIFT)
         pad = max(pad, need)
     last = between.get(len(screens) - 1, [])
     tail, end = 0.0, []
@@ -268,7 +268,7 @@ def arrange(project, settings, kind, length, rows=None, draw=None):
     size = project["font_size"][kind]
     if size == "automatic": size = sizes.automatic(kind, for_sizes(screens, own, marked))[0]
     shown, graphics, hits, who = lay_out(kind, size, screens, between, own, marked, beats, one, pad, length + pad + tail, shift, settings["minimum_title_card_time"], draw)
-    if lf.pitch(rows) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), screens[0][0][0][0][1] + pad), pitch.hit(rows, settings["default_pitch_pipe_volume"])))
+    if lf.pitch(rows) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), counting.heard(own[0], beats, one, screens[0][0][0][0][1]) + pad), pitch.hit(rows, settings["default_pitch_pipe_volume"])))
     return size, shown, graphics, hits, who, start, pad, tail
 
 

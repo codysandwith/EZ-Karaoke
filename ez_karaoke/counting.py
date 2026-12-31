@@ -86,6 +86,12 @@ def count_in(settings, beats, one, word, sung):
     return [t for t in ticks(settings, beats, one, word) if t < word - 0.05 and (sung is None or t > sung + ROOM)]       # only what fits between the singing
 
 
+def heard(settings, beats, one, word):
+    """When the first screen is first heard: at the first click of its count-in, or at its first word if there is no count-in or that has no sound.
+    settings: of that screen. The Pitch Pipe Gap goes up to here. The rest is as for count_in()."""
+    return min([word] + count_in(settings, beats, one, word, None)[:1] * (settings["sound"] != "none"))
+
+
 def add_up(total, parts, covered, more):
     """The parts of some silence, so that they add up to it: [(part, seconds)]. What the song itself has room for is a part below 0, called covered.
     more: what to call it if the parts come to less than the total. None at all if there is no silence."""

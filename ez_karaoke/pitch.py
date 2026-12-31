@@ -20,9 +20,9 @@ CLEAR = 0.2                 # how far a moment may be from a pure tone (0) to ha
 FEWEST = 5                  # moments with a note that it takes, each 0.01 s
 
 
-def begins(gap, first, top=0):
-    """When the note starts. gap: see lyricfile.gap(). first: the start of the first word. top: the very start of the video. All but the gap in seconds, on the same clock."""
-    return top + AT if gap is None else max(top, first - gap / 100 - LONG)
+def begins(gap, heard, top=0):
+    """When the note starts. gap: see lyricfile.gap(). heard: the first click or the first word, see counting.heard(). top: the very start of the video. All but the gap in seconds, on the same clock."""
+    return top + AT if gap is None else max(top, heard - gap / 100 - LONG)
 
 
 def hit(rows, standard):

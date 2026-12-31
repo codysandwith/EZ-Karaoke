@@ -30,6 +30,8 @@ def adds_up(total, parts): return bool(parts) == bool(total) and abs(sum(s for _
     (dict(first=9, quiet=0), [(c.PIPE, 2)]), (dict(first=9, quiet=.5), [(c.PIPE, 2), (c.INTRO, -.5)]),
     (dict(first=2, title=0, count=4, sound="click", quiet=1), [(c.PIPE, 2), (c.COUNT, 1), (c.INTRO, -1)]),
     (dict(first=1, title=0, gap=300), [(c.PIPE, 1.6), (c.GAP, 3), (c.INTRO, -1)]),
+    (dict(first=3, title=0, count=4, sound="click", gap=100), [(c.PIPE, 1.6), (c.GAP, 1), (c.COUNT, 2), (c.INTRO, -3)]),              # the gap goes up to the first click
+    (dict(first=3, title=0, count=4, gap=100), []),
     (dict(first=0, quiet=0), [(c.TITLE, 5), (c.LYRICS, 1)])])                                                                         # the Pitch Pipe is on, and adds nothing
 def test_the_start(song, parts):
     total, _, got, _ = silence(**song); assert [(what, round(s, 2)) for what, s in got] == parts and adds_up(total, got), got

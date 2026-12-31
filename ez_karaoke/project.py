@@ -14,7 +14,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, log, lyricfile as lf, paths
+from . import counting, images, log, lyricfile as lf, paths
 from .browse import LYRIC_SORTS, SORTS
 from .speech import SPEECH_MODELS
 from .paths import DATA, SETTINGS, SETTINGS_SCHEMA
@@ -318,12 +318,56 @@ class Lyrics:
 
 BPM = (20, 400)             # what can be typed
 
-SCHEMA = 1                  # how projects are stored now: the number after ez_karaoke in project.yml. It goes for the whole project, with its lyrics and screens files
+SCHEMA = 2                  # how projects are stored now: the number after ez_karaoke in project.yml. It goes for the whole project, with its lyrics and screens files
 # It only goes up when something that was there already changes its meaning or its place. A new setting doesn't need it: older versions ignore it, and keep it
 # {number: what upgrades a project from that number to the next one}. Each gets the project's folder and what its project.yml says, and changes both.
 # project.yml is written after it, with the new number. Add one whenever SCHEMA goes up, and never change an old one
-UPGRADES = {}
+def gap_to_click(words, screens, beats, one):
+    """words.txt with its Pitch Pipe Gap counted up to the first click of the count-in, and not up to the first word. The note stays where it was.
+    If it was still heard at the first click, it ends right there. screens: the text of the screens file that goes with it."""
+    try: rows = lf.pinned(lf.join(words, screens))
+    except lf.Drift: return words
+    shown, gap = lf.screens(rows)[0], lf.gap(rows)
+    if gap is None: return words
+    own = lf.screen_rows(rows); first = rows[shown[0][0]][1][0][0][1] / 100
+    gap = max(0, gap - round((first - counting.heard(rows[own[0]][1] if 0 in own else lf.PLAIN, beats, one, first)) * 100))
+    return re.sub(r"(\| pitch \S+ \| gap )[\d.]+", rf"\g<1>{gap / 100:.2f}", words, count=1)
+
+
+def gaps_to_click(folder, data):
+    """1 -> 2: the Pitch Pipe Gap goes up to the first click, if the count-in has a sound. In all lyrics, and in their undo history."""
+    beats, one = every_beat(folder, data.get("bpm")), None; downbeat = data.get("downbeat") or data.get("the_one")
+    if beats and downbeat: beats, one = counting.line_up(beats, downbeat["time"])
+    for lyrics in (Lyrics(d) for d in (folder / "lyrics").glob("*") if d.is_dir()):
+        if not lyrics.timed: continue
+        words, screens = lyrics.read(); used = ((data.get("screens") or {}).get(lyrics.name) or {}).get("mp4" if data.get("make") == "mp4" else "mp3g")
+        def new(words, screens): return gap_to_click(words, screens.get(used) or next(iter(screens.values())), beats, one) if "| gap " in words and screens else words
+        lyrics.save(new(words, screens), {})
+        if lyrics.history.exists():
+            history = json.loads(lyrics.history.read_text(encoding="utf-8"))
+            for state in [history.get("now"), *history.get("undo", []), *history.get("redo", [])]:
+                if state: state["words"] = new(state["words"], state["screens"])
+            write(lyrics.history, json.dumps(history, ensure_ascii=False))
+
+
+UPGRADES = {1: gaps_to_click}
 KEPT = "Before upgrading"   # the folder next to the projects where they stay as they were before an upgrade. Not listed, but they can be imported
+
+
+def found_beats(folder):
+    """When every beat of the song is, in seconds, from beats.json: as the app heard them. An empty list if the beats haven't been found yet."""
+    f = folder / "beats.json"
+    beats = json.loads(f.read_text())["beats"] if f.exists() else []
+    return beats if len(beats) > 1 else []              # one beat alone gives no tempo to count in by
+
+
+def every_beat(folder, bpm):
+    """When every beat of the song in this folder is, in seconds. With a BPM of the project's own that is an even row of them, from the first beat that was found.
+    Otherwise it is what was found. An empty list if there is neither."""
+    found = found_beats(folder)
+    if not bpm: return found
+    first, last, step = found[0] if found else 0, found[-1] if found else 1200, 60 / bpm
+    return [first + i * step for i in range(max(2, int((last - first) / step) + 2))]
 
 
 class Project:
@@ -413,10 +457,7 @@ class Project:
     def beats(self):
         """When every beat of the song is, in seconds. With a BPM of the project's own that is an even row of them, from the first beat that was found.
         Otherwise it is what was found. An empty list if there is neither."""
-        found = self.found_beats
-        if not self["bpm"]: return found
-        first, last, step = found[0] if found else 0, found[-1] if found else 1200, 60 / self["bpm"]
-        return [first + i * step for i in range(max(2, int((last - first) / step) + 2))]
+        return every_beat(self.folder, self["bpm"])
 
     @property
     def found_bpm(self):
@@ -427,9 +468,7 @@ class Project:
     @property
     def found_beats(self):
         """When every beat of the song is, in seconds, from beats.json: as the app heard them. An empty list if the beats haven't been found yet."""
-        f = self.folder / "beats.json"
-        beats = json.loads(f.read_text())["beats"] if f.exists() else []
-        return beats if len(beats) > 1 else []              # one beat alone gives no tempo to count in by
+        return found_beats(self.folder)
 
     def about(self):
         """What the placeholders on a card stand for."""

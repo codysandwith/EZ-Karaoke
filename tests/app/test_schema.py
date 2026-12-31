@@ -6,6 +6,8 @@ from ez_karaoke import app, project as pj, work
 import pytest
 from stage import CR, ESC
 
+NOW = pj.SCHEMA
+
 
 def files(folder):
     """Everything in a folder, and when it was changed."""
@@ -15,7 +17,7 @@ def files(folder):
 def number(p, n):
     """Give a project another schema version."""
     file = p.folder / p.FILE; text = file.read_text(encoding="utf-8")
-    assert "ez_karaoke: 1\n" in text; file.write_text(text.replace("ez_karaoke: 1\n", f"ez_karaoke: {n}\n"), encoding="utf-8")
+    assert f"ez_karaoke: {NOW}\n" in text; file.write_text(text.replace(f"ez_karaoke: {NOW}\n", f"ez_karaoke: {n}\n"), encoding="utf-8")
 
 
 def left_over(settings): return [d.name for d in settings.projects.iterdir() if d.name.startswith(".")]
@@ -23,11 +25,11 @@ def left_over(settings): return [d.name for d in settings.projects.iterdir() if 
 
 @pytest.fixture
 def newer_app(monkeypatch):
-    """This app is at 3. The first step renames a setting, and the second changes a file."""
+    """This app is two versions further. The first step renames a setting, and the second changes a file."""
     def one(folder, data): data["writers"] = data.pop("title") + "!"; data["title"] = "Up"
-    def two(folder, data): assert data["ez_karaoke"] == 2; (folder / "two.txt").write_text(data["writers"])
-    monkeypatch.setattr(pj, "SCHEMA", 3); monkeypatch.setattr(pj, "UPGRADES", {1: one, 2: two})
-    monkeypatch.setitem(pj.Project.NEW, "ez_karaoke", 3)
+    def two(folder, data): assert data["ez_karaoke"] == NOW + 1; (folder / "two.txt").write_text(data["writers"])
+    monkeypatch.setattr(pj, "SCHEMA", NOW + 2); monkeypatch.setattr(pj, "UPGRADES", {NOW: one, NOW + 1: two})
+    monkeypatch.setitem(pj.Project.NEW, "ez_karaoke", NOW + 2)
 
 
 def test_there_is_a_step_for_every_version():
@@ -35,7 +37,7 @@ def test_there_is_a_step_for_every_version():
 
 
 def test_a_newer_project_is_listed_but_not_opened(settings, go, made):
-    number(made, 2)
+    number(made, NOW + 1)
     with open(made.folder / made.FILE, "a", encoding="utf-8") as f: f.write("something: new\n")
     was = files(made.folder)
     go(app.project_selector, "@Made Up", "?was made with a newer version of EZ Karaoke", "!Split Vocals", CR, "?No/body - Made Up", ESC)
@@ -45,14 +47,14 @@ def test_a_newer_project_is_listed_but_not_opened(settings, go, made):
 def test_a_newer_project_whose_settings_look_different(settings, made):
     """Only the title and artist are read, so a value this version would refuse doesn't hide the project."""
     file = made.folder / made.FILE
-    file.write_text("ez_karaoke: 2\ntitle: 1999\nartist: Me\ncolors: {background: blue, unsung: x, sung: y}\nscreens: 5\n", encoding="utf-8")
+    file.write_text(f"ez_karaoke: {NOW + 1}\ntitle: 1999\nartist: Me\ncolors: {{background: blue, unsung: x, sung: y}}\nscreens: 5\n", encoding="utf-8")
     was = files(made.folder); p, = pj.projects(settings); assert p.name == "Me - 1999"
     with pytest.raises(work.Stopped): p.set(title="x")
     assert files(made.folder) == was
 
 
 def test_a_newer_project_is_not_imported(room, settings, go, picks, made):
-    away = room / "away"; shutil.copytree(made.folder, away); number(pj.Project(away), 2); was = files(away)
+    away = room / "away"; shutil.copytree(made.folder, away); number(pj.Project(away), NOW + 1); was = files(away)
     picks(away)
     go(app.project_selector, "i", "?was made with a newer version of EZ Karaoke", CR, ESC)
     with pytest.raises(work.Stopped): pj.bring_in(settings, pj.Project(away), True, {"title": "x", "artist": "y"}, made)
@@ -66,15 +68,15 @@ def test_the_name_from_before(made):
 
 def test_an_older_project_is_copied_and_upgraded(settings, go, made, newer_app):
     was = files(made.folder)
-    listed, = pj.projects(settings); assert listed.schema == 1 and files(made.folder) == was      # the list changes nothing
+    listed, = pj.projects(settings); assert listed.schema == NOW and files(made.folder) == was      # the list changes nothing
     go(app.project_selector, "@Made Up", "?No/body - Up", "?Split Vocals", ESC, "?No/body - Up", CR, "?Split Vocals", ESC, ESC)
     p, = pj.projects(settings)
-    assert p.folder == made.folder and (p.schema, p["title"], p["writers"]) == (3, "Up", "Made Up!") and (p.folder / "two.txt").exists() and p.song.exists()
+    assert p.folder == made.folder and (p.schema, p["title"], p["writers"]) == (NOW + 2, "Up", "Made Up!") and (p.folder / "two.txt").exists() and p.song.exists()
     kept, = (settings.projects / pj.KEPT).iterdir()                 # opened twice, upgraded once
     assert kept.name == made.folder.name and files(kept) == was and not left_over(settings)
 
 
-@pytest.mark.parametrize("step", [1, 2])
+@pytest.mark.parametrize("step", [NOW, NOW + 1])
 def test_an_upgrade_that_fails(settings, go, made, newer_app, monkeypatch, step):
     def broken(folder, data): (folder / data["song"] if "song" in data else folder).unlink(); raise ValueError("no good")
     monkeypatch.setitem(pj.UPGRADES, step, broken); was = files(made.folder)
@@ -97,13 +99,13 @@ def test_a_swap_that_fails(settings, made, newer_app, monkeypatch):
 def test_importing_an_older_project(room, settings, made, newer_app, move):
     away = room / "away"; shutil.copytree(made.folder, away); was = files(away)
     p = pj.bring_in(settings, pj.Project(away), move, {"title": "Third", "artist": "Me"})
-    assert p.schema == 3 and p.name == "Me - Third" and (p.folder / "two.txt").exists()
+    assert p.schema == NOW + 2 and p.name == "Me - Third" and (p.folder / "two.txt").exists()
     kept = settings.projects / pj.KEPT / "Me - Third"
     assert files(kept if move else away) == was and away.exists() != move and kept.exists() == move
 
 
 def test_an_import_that_fails_replaces_nothing(room, settings, made, newer_app, monkeypatch):
     def broken(folder, data): raise ValueError("no good")
-    away = room / "away"; shutil.copytree(made.folder, away); monkeypatch.setitem(pj.UPGRADES, 2, broken); was = files(away), files(made.folder)
+    away = room / "away"; shutil.copytree(made.folder, away); monkeypatch.setitem(pj.UPGRADES, NOW + 1, broken); was = files(away), files(made.folder)
     with pytest.raises(work.Stopped): pj.bring_in(settings, pj.Project(away), True, {"title": "Made Up", "artist": "No/body"}, pj.Project(made.folder))
     assert (files(away), files(made.folder)) == was and not left_over(settings)
