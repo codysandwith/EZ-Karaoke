@@ -1,0 +1,45 @@
+# Runs the tests and the linter on every pull request, and whenever main changes.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:        # a newer commit to the same pull request stops the run for the older one
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:       # the Python and the ffmpeg that the README tells people to install
+        include:
+          - { system: Windows, runner: windows-latest, python: "3.14" }
+          - { system: Mac, runner: macos-latest, python: "3.13" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install ffmpeg (Windows)
+        if: matrix.system == 'Windows'
+        run: choco install ffmpeg --yes --no-progress
+      - name: Install ffmpeg (Mac)
+        if: matrix.system == 'Mac'
+        run: |
+          brew install ffmpeg-full
+          echo "$(brew --prefix ffmpeg-full)/bin" >> "$GITHUB_PATH"
+      - name: Install what the app and the tests need
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Run the tests and the linter
+        run: python tools/check.py

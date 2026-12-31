@@ -1,0 +1,52 @@
+# Music never goes in the repo
+songs/
+Projects/
+graphics/
+*.flac
+*.mp3
+*.wav
+# The exceptions: a count-in sound and the notes of the Pitch Pipe, which are free to share (CC0)
+!/ez_karaoke/stick.wav
+!/ez_karaoke/pitch_pipe/*.flac
+*.m4a
+*.ogg
+*.opus
+*.aac
+*.wma
+*.aiff
+*.aif
+*.lrc
+*.aup3
+*.mp4
+*.cdg
+*.zip
+
+# Throwaway tests: hold audio, lyrics and a Python environment
+experiments/
+
+.venv/
+__pycache__/
+
+# The speech model, downloaded on first use
+models/
+
+# Written by the app on this computer
+settings.yml
+/log.txt
+/last_folder.txt
+
+# The user's own pictures, and the ones imported into the app
+assets/
+
+# Personal handover notes
+ContinueConversation.md
+
+# The design notes, the to-do list and the rules for the AI assistant: kept on this computer only
+PLAN.md
+ISSUES.md
+CLAUDE.md
+
+# The release packages, made by tools/package.py
+dist/
+build/
+*.egg-info/

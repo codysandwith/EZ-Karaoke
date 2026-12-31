@@ -1,0 +1,38 @@
+# The App Settings everyone starts with. Don't change these: your own are in settings.yml, which the launcher makes from this file.
+projects_directory: <here>/Projects
+finished_karaoke_directory: ''
+audio_device: ''
+master_volume: 100
+preferred_full_vocal_split_model: becruily_deux.ckpt
+preferred_backing_vocal_split_model: karaoke_bs_roformer_anvuew.ckpt
+preferred_speech_model: MMS_FA
+title_format: '{DiscID} - {Artist} - {Title}'
+default_disc_id: ''
+default_build_format: both
+minimum_title_card_time: 5
+minimum_outro_card_time: 5
+projects_sort: recent
+graphics_sort: recent
+lyrics_sort: closest
+colors:
+  background: 0 0 0
+  unsung: 15 15 15
+  sung: 4 7 12
+title_card:
+  text: |-
+    ^^^{title}
+
+    ___In the style of
+
+    ^^^{artist}
+  mp4: none
+  mp3g: none
+outro_card:
+  text: |-
+    ___Written by
+    {writers}
+
+    ___Copyright
+    {label}
+  mp4: none
+  mp3g: none

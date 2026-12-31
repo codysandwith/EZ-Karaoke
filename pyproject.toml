@@ -1,0 +1,57 @@
+# How to install the app with pip, and settings for the tools used when working on it.
+# The launchers need none of this, and it isn't in the release packages.
+#
+#   .venv/Scripts/python -m pip install -r requirements-dev.txt      (once; on Mac: .venv/bin/python)
+#   .venv/Scripts/python tools/check.py                              must say "All checks passed" before a commit
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ez-karaoke"
+description = "Turns a song file into an MP3+G and an MP4, on your own computer"
+readme = "README.md"
+requires-python = ">=3.10, <3.15"
+dynamic = ["version", "dependencies"]
+
+[project.scripts]
+ez-karaoke = "ez_karaoke.__main__:installed"
+
+[tool.setuptools]
+packages = ["ez_karaoke"]
+package-data = { ez_karaoke = ["settings.default.yml", "banner.txt", "stick.wav", "pitch_pipe/*.flac"] }
+license-files = ["LICENSE"]
+
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+dependencies = { file = "requirements.txt" }
+
+[tool.ruff]
+target-version = "py310"    # the oldest Python the launchers accept
+line-length = 320           # the code keeps one thought on one line, however long that gets
+include = ["ez_karaoke/*.py", "tools/*.py", "tests/**/*.py"]
+
+[tool.ruff.lint]
+ignore = [
+    "I001",     # imports stay as they are written: several on a line, grouped by hand
+    # Found when the linter was set up, and not gone through one by one yet. Each is a way of writing things, not a known fault:
+    "B006",     # a dict as a default value, used on purpose to remember answers between calls (cdg.py)
+    "B023",     # a function made inside a loop that uses the loop's variables; all are called before the loop goes on
+    "BLE001",   # "except Exception" around whole screens, so one failure can't take the app down
+    "C408",     # dict(a=1) instead of {"a": 1}
+    "FURB161",  # bin(x).count("1") instead of x.bit_count()
+    "RUF007",   # zip(a, a[1:]) instead of itertools.pairwise
+    "RUF012",   # lists and dicts as class attributes that are never changed
+    "SIM115",   # open() without "with", where the file is handed to a program that is started
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The tests are full of one-line checks: they assign inside an assert and reuse names freely.
+"tests/**" = ["RUF018", "PLC3002", "B020"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "tools", "tests/editor", "tests/app"]     # where the tests find the app and what they share
+addopts = "--import-mode=importlib -q -p no:cacheprovider"
+tmp_path_retention_count = 1
