@@ -186,6 +186,7 @@ static class Launcher
         Console.Title = "EZ Karaoke";
         IntPtr window = GetConsoleWindow();
         SetProcessDpiAwarenessContext((IntPtr)(-4));        // real pixels, also with monitors that are scaled differently
+        FitScreen(window);
         int show = PutBack(window) ? 3 : 5;                 // SW_SHOWMAXIMIZED, SW_SHOW
         ShowWindow(window, show); ShowWindow(window, show); // in a program that was started hidden, Windows ignores the first one
         SetForegroundWindow(window);
@@ -195,7 +196,16 @@ static class Launcher
     /// Where the window was: left, top, right, bottom, and 1 if it was maximized.
     static string Place() { return Path.Combine(Own(), "window.txt"); }
 
-    /// Put the window where it was the last time. Not if no monitor is there now: then it stays where Windows puts it. Returns whether it was maximized.
+    /// For the first time: three quarters of the screen wide and four fifths high, without the taskbar, and in the middle.
+    static void FitScreen(IntPtr window)
+    {
+        MONITORINFO m = new MONITORINFO(); m.size = Marshal.SizeOf(m);
+        if (!GetMonitorInfo(MonitorFromWindow(window, 2), ref m)) return;                   // the monitor that Windows opened it on, or the nearest
+        int wide = m.work.right - m.work.left, high = m.work.bottom - m.work.top;
+        SetWindowPos(window, IntPtr.Zero, m.work.left + wide / 8, m.work.top + high / 10, wide * 3 / 4, high * 4 / 5, 0x14);
+    }
+
+    /// Put the window where it was the last time. Not if no monitor is there now: then it stays as FitScreen left it. Returns whether it was maximized.
     static bool PutBack(IntPtr window)
     {
         try
@@ -274,6 +284,10 @@ static class Launcher
     struct RECT { public int left, top, right, bottom; }
     [StructLayout(LayoutKind.Sequential)]
     struct WINDOWPLACEMENT { public int length, flags, showCmd, minX, minY, maxX, maxY; public RECT normal; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct MONITORINFO { public int size; public RECT all, work; public int flags; }
+    [DllImport("user32")] static extern IntPtr MonitorFromWindow(IntPtr window, int otherwise);
+    [DllImport("user32")] static extern bool GetMonitorInfo(IntPtr monitor, ref MONITORINFO m);
     [DllImport("user32")] static extern bool SetProcessDpiAwarenessContext(IntPtr how);
     [DllImport("user32")] static extern bool GetWindowPlacement(IntPtr window, ref WINDOWPLACEMENT p);
     [DllImport("user32")] static extern bool GetWindowRect(IntPtr window, out RECT r);
