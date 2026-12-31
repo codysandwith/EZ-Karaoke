@@ -473,7 +473,7 @@ def project_importer(keys, settings):
     if not folder: return
     folder = folder.resolve()
     if not Project.there(folder): raise Stopped(f"That isn't an EZ Karaoke project. A project's folder has a {Project.FILE} in it.\n{folder}")
-    p = Project(folder)
+    p = Project(folder); pj.check_schema(p)
     if folder.parent == settings.projects.resolve(): return project_screen(keys, settings, p)       # it's already here
     about = {"title": p["title"], "artist": p["artist"], "move": False}
     go, instead_of, there = settle(keys, settings, "Import a project", about)
@@ -488,8 +488,10 @@ def project_importer(keys, settings):
 
 def project_screen(keys, settings, p):
     """A project's own screen: the steps from splitting the vocals to making the karaoke, and the Project Settings.
-    Opening it puts the project first in the list.
+    Opening it puts the project first in the list. An older project is upgraded first, and a newer one isn't opened.
     The cursor starts on the first step that isn't done yet, and moves on after a step that finishes."""
+    if p.schema < pj.SCHEMA: ui.busy(keys, "Upgrading the project...")
+    p = pj.current(p)
     os.utime(p.folder / p.FILE); log.write(f"opened {p.name}")      # the most recently worked on is listed first
     check_drift(keys, p)
     at = None

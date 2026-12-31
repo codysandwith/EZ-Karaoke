@@ -149,7 +149,7 @@ class Editor:
         self.at = old.get("at", 0)
         self.fill_times()
         self.rows = lf.parse(lf.dump(lf.pinned(self.rows)))[0]      # tidied up, as it is written
-        self.words_now = [lf.whole(x[1]) for x in lf.read_words(words)[0] if x[0] == "word"]; self.follow()
+        self.words_now = [lf.whole(x[1]) for x in lf.read_words(words) if x[0] == "word"]; self.follow()
         now = old.get("now")
         if now and {k: now[k] for k in there} != there:         # edited by hand since last time: make that an undo step
             self.undo.append({**now, "cur": [0, 0]})
@@ -546,7 +546,7 @@ class Editor:
 
     def restore(self, s):
         """Back to an earlier state. Screens files made since then keep their breaks; ones deleted since then stay deleted."""
-        new = [lf.whole(x[1]) for x in lf.read_words(s["words"])[0] if x[0] == "word"]
+        new = [lf.whole(x[1]) for x in lf.read_words(s["words"]) if x[0] == "word"]
         def back(name, now):
             """The text of one screens file as it was in that state. now: its text today.
             A file that wasn't there yet keeps today's breaks, laid over the words of then."""

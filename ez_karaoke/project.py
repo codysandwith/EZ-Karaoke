@@ -9,7 +9,7 @@ A project is a folder:
                                 and timing.json, what the speech model found
     build/                      can always be deleted and made again
 """
-import json, os, re, shutil, time
+import json, os, re, shutil, time, traceback
 from pathlib import Path
 
 import yaml
@@ -232,12 +232,19 @@ class Lyrics:
     def repair(self, name):
         """The words come from words.txt. Every break that can still be placed stays."""
         words, screens = self.read()
-        new = [lf.whole(x[1]) for x in lf.read_words(words)[0] if x[0] == "word"]
+        new = [lf.whole(x[1]) for x in lf.read_words(words) if x[0] == "word"]
         shutil.copy2(self.file(name), self.folder / "screens" / f"{name}.before-repair")
         write(self.file(name), lf.write_screens(*lf.relay(*lf.read_screens(screens[name]), new)))
 
 
 BPM = (20, 400)             # what can be typed
+
+SCHEMA = 1                  # how projects are stored now: the number after ez_karaoke in project.yml. It goes for the whole project, with its lyrics and screens files
+# It only goes up when something that was there already changes its meaning or its place. A new setting doesn't need it: older versions ignore it, and keep it
+# {number: what upgrades a project from that number to the next one}. Each gets the project's folder and what its project.yml says, and changes both.
+# project.yml is written after it, with the new number. Add one whenever SCHEMA goes up, and never change an old one
+UPGRADES = {}
+KEPT = "Before upgrading"   # the folder in the Projects Directory where projects stay as they were before an upgrade. Not listed, but they can be imported
 
 
 class Project:
@@ -245,18 +252,23 @@ class Project:
     FILE = "project.yml"
     MARKS = {"ez_karaoke", "karaoke2"}                  # what makes it one of ours; the second is the name from before
     HEAD = "# An EZ Karaoke project. Change these in the app, or here while it's closed.\n"
-    NEW = {"ez_karaoke": 1, "title": "", "artist": "", "writers": "", "label": "", "album": "", "released": "", "disc_id": "", "song": "", "raw_lyric_file": "", "split_vocals": "",
+    NEW = {"ez_karaoke": SCHEMA, "title": "", "artist": "", "writers": "", "label": "", "album": "", "released": "", "disc_id": "", "song": "", "raw_lyric_file": "", "split_vocals": "",
            "karaoke_audio": "", "audio_switches": [], "make": "both", "file_name": "", "font_size": {"mp4": "automatic", "mp3g": "automatic"}, "screens": {},
            "full_song_shift": 0, "downbeat": None, "bpm": None, "colors": {}}
 
     def __init__(self, folder):
         """Read the project in this folder. Stopped if its project.yml isn't one of ours, or a color in it isn't one.
         Settings that are missing get the value of a new project; so does a font size that isn't a whole number from 6 to 200.
-        Names from before are still read."""
+        Names from before are still read.
+        One with another schema version is only good for the list: just its title and artist are read, and it cannot be changed. See current()."""
         self.folder = Path(folder)
         self.data = json.loads(json.dumps(self.NEW))
         data = load(self.folder / self.FILE)
         if not self.MARKS & set(data): raise Stopped(f"{self.folder} is not an EZ Karaoke project.")
+        self.schema = data.get("ez_karaoke", 1)         # the name from before is always 1
+        if self.schema != SCHEMA:
+            self.data.update({k: str(data.get(k) or "") for k in ("title", "artist")}, ez_karaoke=self.schema)
+            return
         sizes = data.pop("font_size", None) or {}
         if old := data.pop("the_one", None): data.setdefault("downbeat", old)      # what it was called before
         self.data.update({k: v for k, v in data.items() if v is not None})
@@ -294,7 +306,8 @@ class Project:
         return self.data[k]
 
     def set(self, **new):
-        """Change settings, and write project.yml right away."""
+        """Change settings, and write project.yml right away. Stopped if the project has another schema version: most of it wasn't read, and would be lost."""
+        if self.schema != SCHEMA: raise Stopped(f"{self.name} cannot be changed: it has schema version {self.schema}, and this is {SCHEMA}.")
         self.data.update(new)
         write(self.folder / self.FILE, dump(self.data, self.HEAD))
 
@@ -473,6 +486,48 @@ def find(settings, artist, title):
     return next(filter(same, projects(settings)), None)
 
 
+def check_schema(project):
+    """Stop if a newer version of the app made this project."""
+    if project.schema > SCHEMA: raise Stopped(f"{project.name} was made with a newer version of EZ Karaoke. Update EZ Karaoke to open it. Nothing in the project was changed.")
+
+
+def upgrade(folder):
+    """Upgrade the project in this folder, one schema version at a time. Only ever for a copy: if a step fails, the folder is left half done."""
+    data = load(folder / Project.FILE)
+    try:
+        for n in range(data.get("ez_karaoke", 1), SCHEMA):
+            UPGRADES[n](folder, data); data["ez_karaoke"] = n + 1
+            write(folder / Project.FILE, dump(data, Project.HEAD))
+        Project(folder)                                 # can it be read now?
+    except Exception as e:
+        log.write("an upgrade failed\n" + traceback.format_exc())
+        raise Stopped(f"Cannot upgrade the project, so it was left as it was: {e}\nThe details are in {log.LOG}")
+
+
+def keep(home, folder):
+    """Where a project stays as it was before an upgrade: a folder with its name in the Projects Directory's KEPT, that isn't there yet."""
+    base = home / KEPT / folder.name; to, n = base, 2
+    while to.exists(): to = base.with_name(f"{base.name} {n}"); n += 1
+    to.parent.mkdir(exist_ok=True); return to
+
+
+def current(project):
+    """The project, ready to be opened. An older one is upgraded first: that happens to a copy, which takes its place only when all of it worked.
+    The project as it was is kept. Stopped if the project is newer than the app, or if the upgrade fails: then nothing in it has changed."""
+    check_schema(project)
+    if project.schema == SCHEMA: return project
+    folder = project.folder; temp = folder.with_name(f".new-{time.time_ns()}")
+    try:
+        shutil.copytree(folder, temp); upgrade(temp)
+        kept = keep(folder.parent, folder); os.replace(folder, kept)       # all of it or nothing: this fails if something in it is open
+        try: os.replace(temp, folder)
+        except OSError: os.replace(kept, folder); raise
+    except (OSError, shutil.Error) as e: raise Stopped(f"Cannot upgrade the project, so it was left as it was. Is something in it open, or is the disk full?\n{e}")
+    finally: shutil.rmtree(temp, ignore_errors=True)    # gone already if all went well
+    log.write(f"upgraded {project.name} from schema version {project.schema} to {SCHEMA}. As it was: {kept}")
+    return Project(folder)
+
+
 def free_folder(settings, artist, title):
     """A folder in the Projects Directory that isn't there yet, named after the song:
     Artist - Title, with 2, 3 and so on behind it if that is taken. It isn't made."""
@@ -531,7 +586,9 @@ def delete(settings, project):
 
 
 def bring_in(settings, project, move, about, instead_of=None):
-    """Copy or move a project into the Projects Directory."""
+    """Copy or move a project into the Projects Directory. An older one is upgraded on the way, before anything is replaced.
+    If it's moved, the original is then kept as it was. Stopped if the project is newer than the app."""
+    check_schema(project); old = project.schema != SCHEMA
     source, home = project.folder.resolve(), settings.projects.resolve()
     if source == home or source in home.parents: raise Stopped("The Projects Directory is inside that folder, so it cannot be copied into it.")
     home.mkdir(parents=True, exist_ok=True); temp = home / f".new-{time.time_ns()}"
@@ -539,10 +596,13 @@ def bring_in(settings, project, move, about, instead_of=None):
     except (OSError, shutil.Error) as e:
         shutil.rmtree(temp, ignore_errors=True)
         raise Stopped(f"Cannot copy the project: {e}")
+    if old:
+        try: upgrade(temp)
+        except Stopped: shutil.rmtree(temp, ignore_errors=True); raise
     replace(settings, instead_of, temp)
     folder = free_folder(settings, about["artist"], about["title"]); os.replace(temp, folder)
     if move:
-        try: shutil.rmtree(source)
+        try: shutil.move(source, keep(home, folder)) if old else shutil.rmtree(source)
         except OSError as e: log.write(f"the project was copied, but not all of the original could be removed: {e}")
     p = Project(folder); p.set(**about)
     return p
