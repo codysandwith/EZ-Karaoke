@@ -5,7 +5,7 @@
 import os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 
-from . import cards, cdg, counting, covers, images, log, lyricfile as lf, memory, paths, project as pj, sizes, songinfo, speech, ui
+from . import cards, cdg, counting, covers, images, log, lyricfile as lf, memory, paths, project as pj, sizes, songinfo, speech, ui, update
 from .browse import LYRIC_SORTS, Place, browse, choose, plain
 from .paths import BANNER, LAST, VERSION
 from .project import KINDS, Project, Settings
@@ -65,15 +65,41 @@ def banner():
     return [*painted, " " * (max(map(len, lines)) - len(VERSION)) + ui.YELLOW + VERSION + ui.OFF]
 
 
-def main_menu(keys, settings):
-    """The first screen: create a project, continue one, the graphics, the settings, or quit.
-    The cursor starts on Continue when there is a project to carry on with, and goes there after one is made."""
-    at = 1 if pj.projects(settings) else 0               # carry on where you were, if there is something to carry on with
+def main_menu(keys, settings, check=None):
+    """The first screen: create a project, continue one, the graphics, the settings, or quit. And above those the update, from the moment that check finds one: see update.Check.
+    The cursor starts on the update, or on Continue when there is a project to carry on with, and goes there after one is made."""
+    does = {"Create new project": new_project, "Continue existing project": project_selector, "Graphics Importer": graphics, "Settings": app_settings, "Quit": None}; shown = []
+    def rows():
+        """The options now. shown keeps them, to know which one was picked."""
+        found = check and check.found
+        shown[:] = [*([Row(f"Update to {found.version}", color=YELLOW)] if found else []), *(Row(name) for name in does)]; return shown[:]
+    touched = False; at = 0 if len(rows()) > len(does) else 1 if pj.projects(settings) else 0               # carry on where you were, if there is something to carry on with
     while True:
-        k, at = pick(keys, f"EZ Karaoke {VERSION}", [Row("Create new project"), Row("Continue existing project"), Row("Graphics Importer"), Row("Settings"), Row("Quit")], at, numbers=True, screen="Main", banner=banner())
-        if k == "\x1b" or at == 4: return
-        guard(keys, (new_project, project_selector, graphics, app_settings)[at], keys, settings)
-        if at == 0 and pj.projects(settings): at = 1
+        k, at = pick(keys, f"EZ Karaoke {VERSION}", rows, at, numbers=True, screen="Main", banner=banner(), touched=touched); touched = True; name = shown[at].label; before = len(shown)
+        if k == "\x1b" or name == "Quit": return
+        if name in does: guard(keys, does[name], keys, settings)
+        else: guard(keys, update_screen, keys, check.found)
+        at += len(rows()) - before              # one may have come in meanwhile
+        if name == "Create new project" and pj.projects(settings): at += 1
+
+
+def update_screen(keys, new):
+    """What the new version is, and downloading it. When that worked the app ends, and the launcher starts the new version."""
+    megabytes = lambda n: f"{n / 2 ** 20:.1f}"; notes = []
+    for version, text in new.notes:
+        notes += [Row(f"{ui.BOLD}{version}{OFF}", fixed=True)] * (len(new.notes) > 1) + [Row(l, fixed=True) for line in (text or "There are no notes about this version.").split("\n") for l in ui.wrapped(line, ui.TEXT_WIDTH - 4)] + [Row("", fixed=True)]
+    top = [Row(t, fixed=True) for t in (f"You have        {VERSION}", f"New version     {new.version}", f"Download size   {megabytes(new.size)} MB", "")]; opened = set(); at = len(top)
+    while True:
+        k, at = pick(keys, "Update EZ Karaoke", [*top, Row("What's new", header=True), *notes, Row("Download Now", outside=True)], at, screen="Update EZ Karaoke", opened=opened)
+        if k == "\x1b": return
+        got = [0]
+        def progress():
+            """What the page says while it is at work."""
+            part = min(1, got[0] / new.size); full = int(40 * part)
+            return f"Checking version {new.version}..." if part == 1 else f"Downloading version {new.version}...\n\n{'█' * full}{'░' * (40 - full)}  {100 * part:3.0f}%   {megabytes(got[0])} of {megabytes(new.size)} MB"
+        log.write(f"updating to {new.version}")
+        if waiting(keys, progress, lambda stop: update.fetch(new, lambda n: got.__setitem__(0, n), stop)) is None: log.write("stopped the update"); continue
+        log.write("the update is ready"); raise SystemExit(update.SWAP)
 
 
 # --------------------------------------------------------------- App Settings
@@ -386,7 +412,7 @@ def names_form(keys, title, about, go="Continue"):
 
 
 def waiting(keys, said, act):
-    """Run act(stop) on a thread of its own, so that ESC still works, with this text on the page and how long it has been. stop: an Event that is set when it should stop.
+    """Run act(stop) on a thread of its own, so that ESC still works, with this text on the page and how long it has been. said can be a function, for a text that changes: then the time isn't added. stop: an Event that is set when it should stop.
     Returns [what act returned], or None if ESC stopped it. If act fails, so does this."""
     stop, done, wrong = threading.Event(), [], []
     def run_it():
@@ -395,7 +421,7 @@ def waiting(keys, said, act):
         except BaseException as e: wrong.append(e)
     hand = threading.Thread(target=run_it, daemon=True); hand.start(); began = time.monotonic()
     while hand.is_alive():
-        ui.busy(keys, f"{said}  {minutes(time.monotonic() - began)}", ("ESC", "cancel"))
+        ui.busy(keys, said() if callable(said) else f"{said}  {minutes(time.monotonic() - began)}", ("ESC", "cancel"))
         if keys.get() in ("\x1b", "\x03"): stop.set(); return None
         time.sleep(.05)
     if wrong: raise wrong[0]
@@ -1108,9 +1134,10 @@ def main():
     for s in (sys.stdout, sys.stderr): s.reconfigure(encoding="utf-8", errors="replace")
     if not sys.stdin.isatty(): sys.exit("EZ Karaoke needs a terminal window.")
     paths.started(); settings = Settings(); paths.use(settings.data)
+    check = update.Check()
     with ui.Keys() as keys:
         if len(sys.argv) > 1: guard(keys, new_project, keys, settings, Path(sys.argv[1]))
-        main_menu(keys, settings)
+        main_menu(keys, settings, check)
     log.write("quit")
 
 

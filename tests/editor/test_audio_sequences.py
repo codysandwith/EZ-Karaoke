@@ -26,22 +26,22 @@ def at(e, t, name=None):
     pause_at(e, t); press(e, "u"); assert e.seq is not None, e.message
     if name: e.picked_track(name)
     return e
-def pointed(e): return next(l for l in plain(e).split("\n") if "▶" in l).strip()
+def pointed(e): return next(l for l in plain(e).split("\n") if "►" in l).strip()
 
 
 # ---- no audio
 def test_nothing_is_set_to_begin_with():
     e = song(); page = look(e).split("\n"); assert page.index(UNSET) + 1 == page.index("Downbeat not set") if "Downbeat not set" in page else UNSET in page
-    assert f"\x1b[91m{UNSET}" in "\n".join(e.draw(140, 60)) and "▶" not in look(e)
+    assert f"\x1b[91m{UNSET}" in "\n".join(e.draw(140, 60)) and "►" not in look(e)
     settings(e, 2); assert UNSET in look(e); e.close_screen(); e.mark_downbeat(); assert UNSET not in look(e)
 
 
 def test_the_first_one_begins_at_the_start():
     e = song(); at(e, 3000); assert e.seq == 0 and e.seqs == [[0, ""]] and saved(e) == []
-    assert re.search(r"S1▶.*\n", plain(e)) and re.search(r"Sequence +S1\n +Audio Track +<None>\n +Begins +0:00\.00\n +Ends +end of song\n", plain(e)), plain(e)
+    assert re.search(r"S1►.*\n", plain(e)) and re.search(r"Sequence +S1\n +Audio Track +<None>\n +Begins +0:00\.00\n +Ends +end of song\n", plain(e)), plain(e)
     press(e, "t", "."); assert "S1 always begins at 0:00.00." in e.message and e.seqs[0][0] == 0
     press(e, "up", CR); assert e.asked == "audio"; e.asked = None; e.picked_track(ANVUEW); assert saved(e) == [[0, ANVUEW]] and UNSET not in look(e)
-    press(e, ESC); assert e.seq is None and saved(e) == [[0, ANVUEW]] and "S1▶" in plain(e)
+    press(e, ESC); assert e.seq is None and saved(e) == [[0, ANVUEW]] and "S1►" in plain(e)
 
 
 def test_leaving_without_a_track_is_no_sequence():
@@ -75,30 +75,30 @@ def test_ninety_nine_is_the_most():
 def test_the_example():
     """At 6 s it points at line A and opens above it. At 15 s that is line B."""
     e = song(ABC, (0, ANVUEW)); at(e, 600, DEUX); lines = lambda: [l for l in plain(e).split("\n") if l.strip()]
-    def around(): p = lines(); i = next(i for i, l in enumerate(p) if "S2▶" in l); return p[i], p[i - 1]
-    assert around()[0].split() == ["S2▶", "aa", "\\"] and "Ends" in around()[1]
-    press(e, "t", CR); press(e, *["\b"] * 9, *"0:15", CR); assert around()[0].split() == ["S2▶", "bb", "\\"] and "Ends" in around()[1] and saved(e)[1] == [1500, DEUX]
+    def around(): p = lines(); i = next(i for i, l in enumerate(p) if "S2►" in l); return p[i], p[i - 1]
+    assert around()[0].split() == ["S2►", "aa", "\\"] and "Ends" in around()[1]
+    press(e, "t", CR); press(e, *["\b"] * 9, *"0:15", CR); assert around()[0].split() == ["S2►", "bb", "\\"] and "Ends" in around()[1] and saved(e)[1] == [1500, DEUX]
     p = lines(); assert any(l.split()[:1] == ["aa"] for l in p[:p.index(around()[0]) - 4]) and sum("Audio Track" in l for l in p) == 1
 
 
 def test_several_at_one_line_and_the_margin():
-    e = song(ABC, (0, ANVUEW)); narrow = next(l for l in plain(e).split("\n") if "dd" in l); assert "S1▶" in pointed(e)
-    e = song(ABC, (0, ANVUEW), (600, DEUX), (700, ANVUEW), (800, DEUX), (1200, ANVUEW)); assert re.search(r"^S2-4▶    aa", plain(e), re.MULTILINE) and re.search(r"^  S5▶    bb", plain(e), re.MULTILINE), plain(e)
+    e = song(ABC, (0, ANVUEW)); narrow = next(l for l in plain(e).split("\n") if "dd" in l); assert "S1►" in pointed(e)
+    e = song(ABC, (0, ANVUEW), (600, DEUX), (700, ANVUEW), (800, DEUX), (1200, ANVUEW)); assert re.search(r"^S2-4►    aa", plain(e), re.MULTILINE) and re.search(r"^  S5►    bb", plain(e), re.MULTILINE), plain(e)
     assert next(l for l in plain(e).split("\n") if "dd" in l) == "  " + narrow
-    light = editor.BLUE; assert f"{light}S2-4▶" in "\n".join(e.draw(100, 60))
+    light = editor.BLUE; assert f"{light}S2-4►" in "\n".join(e.draw(100, 60))
 
 
 def test_a_card_is_pointed_at():
     e = song(SONG, (0, ANVUEW), (2000, DEUX)); e.cur, e.moved = [next(r for r, x in enumerate(e.rows) if x[0] == "interlude" and x[2] > 1500), 0], True
-    assert re.search(r"S2▶  \[ Interlude", plain(e)), plain(e); press(e, "u"); assert e.seq == 1 and re.search(r"Ends +end of song\n\n *S2▶  \[ Interlude", plain(e)), plain(e)
-    press(e, ESC, CR); assert e.panel is not None and re.search(r"S2▶  Card\n", plain(e)), plain(e)
+    assert re.search(r"S2►  \[ Interlude", plain(e)), plain(e); press(e, "u"); assert e.seq == 1 and re.search(r"Ends +end of song\n\n *S2►  \[ Interlude", plain(e)), plain(e)
+    press(e, ESC, CR); assert e.panel is not None and re.search(r"S2►  Card\n", plain(e)), plain(e)
 
 
 @pytest.mark.parametrize("size", [(60, 20), (80, 24), (140, 60)])
 def test_it_fits(size):
     e = song(ABC, *[(i * 20, DEUX if i % 2 else ANVUEW) for i in range(99)]); on(e, "aa"); press(e, "u")
     for keys in ((), ("t",), ("del",)):
-        press(e, *keys); page = plain(e, *size).split("\n"); assert len(page) == size[1] and max(map(len, page)) <= size[0] and "S26-50▶" in "\n".join(page) and "Audio Track" in "\n".join(page), "\n".join(page)
+        press(e, *keys); page = plain(e, *size).split("\n"); assert len(page) == size[1] and max(map(len, page)) <= size[0] and "S26-50►" in "\n".join(page) and "Audio Track" in "\n".join(page), "\n".join(page)
 
 
 def test_its_color_and_its_keys():
@@ -140,7 +140,7 @@ def test_it_can_go_past_others():
 
 def test_times_are_those_of_the_editor():
     e = song("one@0:02.00 two@0:03.00\n\nthree@0:20.00\n", (0, ANVUEW), app=FIVE); at(e, 1990, DEUX); assert e.lead > 0 and e.clock(1990) != "0:19.90" and re.search(rf"Begins +{re.escape(e.clock(1990))}\n", plain(e))
-    press(e, "t", CR); assert e.prompt[1] == e.clock(1990); press(e, CR); assert saved(e)[1][0] == 1990 and re.search(r"S1▶", plain(e))
+    press(e, "t", CR); assert e.prompt[1] == e.clock(1990); press(e, CR); assert saved(e)[1][0] == 1990 and re.search(r"S1►", plain(e))
 
 
 def test_sound():
@@ -173,7 +173,7 @@ def test_undo_mixes_with_the_words():
 
 
 def test_the_words_move_and_it_stays():
-    e = song(ABC, (0, ANVUEW), (1200, DEUX)); on(e, "bb"); press(e, "s", *"." * 60, ESC); assert saved(e)[1] == [1200, DEUX] and next(r for r, m in e.markers().items() if m == "S1-2▶" or "2" in m) == e.points_at(1200)
+    e = song(ABC, (0, ANVUEW), (1200, DEUX)); on(e, "bb"); press(e, "s", *"." * 60, ESC); assert saved(e)[1] == [1200, DEUX] and next(r for r, m in e.markers().items() if m == "S1-2►" or "2" in m) == e.points_at(1200)
 
 
 # ---- the list, and the file

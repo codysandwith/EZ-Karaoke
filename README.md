@@ -88,6 +88,10 @@ Not tried on a Mac, so take this as a starting point. Apple Silicon only.
 
 ### Upgrading
 
+When there is a new version, the main menu has a yellow option at the top, such as "Update to 1.0.0-beta4". Select it to see what's new and to download it. EZ Karaoke then restarts as the new version. If something goes wrong, you keep the version you had.
+
+1.0.0-beta2 and older can't do that yet. To upgrade by hand:
+
 1. Close EZ Karaoke.
 2. Download the new version and unpack it somewhere else than the old one.
 3. Start it. It has the same settings, graphics, speech model and projects, and only downloads the Python packages that changed.
@@ -117,8 +121,9 @@ Bluetooth headphones and speakers play sound late, often by a tenth to half a se
 
 ## What goes over the internet
 
-Splitting, timing, previewing and making the files all happen on your computer. EZ Karaoke goes online only for these, and only when you ask:
+Splitting, timing, previewing and making the files all happen on your computer. EZ Karaoke goes online only for these. All but the first happen only when you ask:
 
+- **Looking for a new version** on github.com, every time it starts: sends nothing about you or your songs. A copy for development or one installed with pip doesn't look.
 - **Looking up lyrics** on lrclib.net: sends the song's title and artist.
 - **Look up Meta Info Online**, on musicbrainz.org: sends the title, artist, album and length.
 - **Search Album Art**, on musicbrainz.org and coverartarchive.org: sends the artist and album you type.

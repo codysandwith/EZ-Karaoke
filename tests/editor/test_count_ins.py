@@ -61,7 +61,7 @@ def test_a_count_in_without_a_card():
         e.audio.t = 3470
         if not playing:
             e.key(" ")
-        assert " ".join("◆" * 12) in look(e) and color(e, "ten") == UNSUNG, look(e)
+        assert " ".join("♦" * 12) in look(e) and color(e, "ten") == UNSUNG, look(e)
 
 
 def test_silence_for_the_title_card():
@@ -98,7 +98,7 @@ def test_silence_for_the_title_card():
     e.audio.t = -131
     assert color(e, "two") == editor.DIM
     e.audio.t = -60
-    assert "◆ ◆ ◆ ◆" in look(e) and color(e, "two") == UNSUNG, look(e)
+    assert "♦ ♦ ♦ ♦" in look(e) and color(e, "two") == UNSUNG, look(e)
     e.audio.t = 500
     e.key("0")
     assert e.audio.t == -630
@@ -153,7 +153,7 @@ def test_a_word_on_the_downbeat_or_after_it():
 
 TOO_SOON = "The first 2 of 6 beats are cut off: they come too soon after 'la'. Ask for 4 or fewer, or check the timing of the words around it and the downbeat."
 AFTER_LA = dict(before="la@0:07.00\n\n")
-marks = lambda e: re.findall(r"(\x1b\[[\d;]+m)[◆\d]\x1b", next(l for l in e.draw(140, 60) if "◆" in l))
+marks = lambda e: re.findall(r"(\x1b\[[\d;]+m)[♦\d]\x1b", next(l for l in e.draw(140, 60) if "♦" in l))
 plain = lambda e, width=140: " ".join(re.sub(r"\x1b\[[\d;]+m", "", "\n".join(e.draw(width, 60))).split())
 
 

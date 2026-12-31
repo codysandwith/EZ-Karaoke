@@ -34,8 +34,10 @@ def started():
     """The app runs: everything it is made of could be loaded. After an update this says so to the launcher, which would put the old version back otherwise.
     Then the old one is deleted. What can't be deleted now goes the next time.
     Called before anything of the user's is changed, such as upgrading the settings: from then on the old version might not be able to read them."""
+    if MAIN == APP: return
     old = MAIN / "app-old"
-    if MAIN != APP and old.exists(): (APP / "started").touch(); shutil.rmtree(old, ignore_errors=True)
+    if old.exists(): (APP / "started").touch(); shutil.rmtree(old, ignore_errors=True)
+    for left in MAIN.glob("app-download-*"): shutil.rmtree(left, ignore_errors=True)        # of an update that was cut off, see update.py
 
 
 def version(folder, pip):
