@@ -11,6 +11,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 [assembly: AssemblyTitle("EZ Karaoke")]
 [assembly: AssemblyProduct("EZ Karaoke")]
@@ -68,6 +69,7 @@ static class Launcher
         Environment.SetEnvironmentVariable("PYTHONPATH", code);
         string[] versions = File.ReadAllText(Path.Combine(code, "ez_karaoke", "python.txt")).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
         string[] python = FindPython(versions[0], versions[1]);
+        if (python == null && InstallPython(versions[0], versions[1])) python = FindPython(versions[0], versions[1]);
         if (python == null)
         {
             Pause("EZ Karaoke needs Python " + versions[0] + " to " + versions[1] + ".\nThe quickest way: winget install Python.Python." + versions[1]
@@ -91,12 +93,31 @@ static class Launcher
         string test = " -c \"import sys; sys.exit(not (3, " + first + ") <= sys.version_info[:2] <= (3, " + last + "))\"";
         List<string[]> tries = new List<string[]> { new[] { "py", "-3" }, new[] { "python", "" } };
         for (int n = last; n >= first; n--) tries.Add(new[] { "py", "-3." + n });
+        for (int n = last; n >= first; n--)                                     // one that was just installed isn't on the PATH of this program yet
+            foreach (RegistryKey root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+                using (RegistryKey k = root.OpenSubKey(@"Software\Python\PythonCore\3." + n + @"\InstallPath"))
+                {
+                    string there = k == null ? null : k.GetValue("ExecutablePath") as string;
+                    if (there != null) tries.Add(new[] { there, "" });
+                }
         foreach (string[] t in tries)
         {
             try { if (Call(true, t[0], t[1] + test) == 0) return t; }
             catch (System.ComponentModel.Win32Exception) { }                    // there is no such program
         }
         return null;
+    }
+
+    /// Offer to install Python with winget, Windows' own installer. Returns whether to look again.
+    static bool InstallPython(string low, string high)
+    {
+        Console.WriteLine("EZ Karaoke needs Python " + low + " to " + high + ", and it is not on this computer yet.\n");
+        Console.Write("Press Enter to install Python " + high + " (32 MB), or type N to do it yourself: ");
+        string answer = Console.ReadLine();
+        if (answer == null || answer.Trim().ToLowerInvariant().StartsWith("n")) return false;           // null: nobody is at the keyboard
+        try { Call(false, "winget", "install --id Python.Python." + high + " --exact --source winget --scope user --accept-package-agreements --accept-source-agreements --disable-interactivity"); }
+        catch (System.ComponentModel.Win32Exception) { Console.WriteLine("\nwinget is not on this computer. It comes with App Installer, in the Microsoft Store."); return false; }
+        return true;
     }
 
     /// Run a program in this window and wait until it ends. quiet: only the exit code matters, so what it prints isn't shown.

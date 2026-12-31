@@ -5,6 +5,7 @@ Exit code 0: ready.
 """
 import ctypes.util, datetime, os, platform, random, re, shutil, subprocess, sys
 
+from . import install as get
 from .paths import APP, HERE, PYTHON, SETTINGS, SETTINGS_SCHEMA, STANDARD, VENV, VERSION
 
 READY = VENV / "ready.txt"                              # what was installed, once that worked
@@ -104,19 +105,46 @@ def torch_from():
     return ["--extra-index-url", f"https://download.pytorch.org/whl/{kind}"], kind
 
 
-def install():
-    """The Python packages, in a folder of their own. Returns whether it worked."""
+def offer(missing):
+    """On Windows: install what is missing, after asking once for all of it. missing: the names of the checks that found something. The vocal models are offered the first time,
+    and along with Ultimate Vocal Remover. They are never needed to start: whoever has other ones, or deleted these, isn't asked about them again.
+    Returns True when it all worked, False when something didn't, and None if there was nothing to install or the answer was no."""
+    first = not SETTINGS.exists(); packages = not READY.exists()
+    if SYSTEM != "windows" or not sys.stdin.isatty() or not (missing or first): return None
+    if any(name not in ("ffmpeg", "Ultimate Vocal Remover 6") for name in missing): return None
+    try: parts = get.parts("ffmpeg" in missing, "Ultimate Vocal Remover 6" in missing, first or "Ultimate Vocal Remover 6" in missing)
+    except get.Failed as e: print(f"\n{e}"); return None
+    if not parts: return None
+    print("\nEZ Karaoke can install these for you:\n")
+    for p in parts: print(f"   {p.name:26}{get.big(p.size):>8}   {p.note}")
+    if packages: print(f"   {'Python packages':26}{torch_size():>8}   everything else EZ Karaoke is made of")
+    print("\nIt asks nothing more after this, so you can leave it running. If it stops halfway, start EZ Karaoke again to go on.")
+    if input("Press Enter to install them, or type N to do it yourself: ").strip().lower().startswith("n"): return None
+    for i, p in enumerate(parts, 1):
+        print(f"\n{p.name} ({i} of {len(parts)})")
+        try: p.act()
+        except get.Failed as e: print(f"\nThat didn't work. {e}"); return False
+    return True
+
+
+def torch_size():
+    """About how big the download of the Python packages is."""
+    return "3 GB" if said("nvidia-smi", "--query-gpu=name", "--format=csv,noheader") else "200 MB"
+
+
+def install(ask=True):
+    """The Python packages, in a folder of their own. ask: ask first. Returns whether it worked."""
     print(f"\nThe Python packages still have to be installed, in a folder of their own: {VENV}")
     print("Only new ones are downloaded." if READY.exists() else "It's a big download, up to 3 GB with an NVIDIA graphics card, and only needed once.")
-    if sys.stdin.isatty() and input("Press Enter to install them, or type N to stop: ").strip().lower().startswith("n"):
+    if ask and sys.stdin.isatty() and input("Press Enter to install them, or type N to stop: ").strip().lower().startswith("n"):
         return False
     wanted = NEEDS.read_text(encoding="utf-8")
     index, kind = torch_from() or ([], "")
     lines = [l + f"+{kind}" if kind and l.startswith("torch") else l for l in wanted.split()]
-    run = lambda *cmd: subprocess.run([str(c) for c in cmd], check=False).returncode == 0
+    run = lambda *cmd: subprocess.run([str(c) for c in cmd], cwd=APP, check=False).returncode == 0
     # three steps, each only if the one before worked: a folder with a working pip (made if need be), the install, and a test import
     if not ((said(PYTHON, "-m", "pip", "--version") or run(sys.executable, "-m", "venv", "--clear", VENV)) and run(PYTHON, "-m", "pip", "install", "--disable-pip-version-check", "--no-cache-dir", *index, *lines)
-            and run(PYTHON, "-c", "import numpy, PIL, yaml, sounddevice, soundfile, torch, torchaudio")):
+            and run(PYTHON, "-c", "import ez_karaoke, numpy, PIL, yaml, sounddevice, soundfile, torch, torchaudio")):
         print("\nThat didn't work. What went wrong is above. Starting again tries it again.")
         return False
     READY.write_text(wanted, encoding="utf-8")
@@ -127,19 +155,22 @@ def main(packages=True):
     """Stop if a newer version of the app has been used: then nothing is changed. Run every check, and install the Python packages if they are missing or the list of them has changed.
     packages: off when the app was installed with pip, which has done that part.
     The checks are only shown when there is something to do. Then make the App Settings and a Default DiscID if there are none.
-    Returns the exit code: 0 ready, 1 not."""
+    On Windows it offers to install what is missing. Returns the exit code: 0 ready, 1 not."""
     if upgraded(): print(NEWER); return 1
     ready = not packages or READY.exists() and READY.read_text(encoding="utf-8") == NEEDS.read_text(encoding="utf-8") and bool(said(PYTHON, "--version"))
-    problems = [(name, check()) for name, check in CHECKS]
-    missing = [(name, p) for name, p in problems if p]
+    problems = [(name, check()) for name, check in CHECKS]; missing = [name for name, p in problems if p]
     if missing or not ready:
         print("Checking what EZ Karaoke needs:\n")
+        for name, p in problems: print(f"   {'missing' if p else 'ok     '}   {name}")
+    did = offer(missing) if packages else None
+    if did is False: return 1
+    if did: problems = [(name, check()) for name, check in CHECKS]
+    if any(p for _, p in problems):
         for name, p in problems:
-            print(f"   {'missing' if p else 'ok     '}   {name}" + "".join(f"\n                {l}" for l in (p or "").splitlines()))
-    if missing:
+            if p: print(f"\n{name}: {p}")
         print("\nFix what's missing, then start again.")
         return 1
-    if not (ready or install()): return 1
+    if not (ready or install(ask=not did)): return 1
     make_settings(); set_disc_id()
     return 0
 

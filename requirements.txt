@@ -5,3 +5,4 @@ sounddevice
 soundfile
 torch==2.9.1
 torchaudio==2.9.1
+msvc-runtime;sys_platform=="win32"

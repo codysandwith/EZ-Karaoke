@@ -50,11 +50,11 @@ Expect to fix some things by hand on every song. The automatic timing gets most 
 
 ### Software
 
-Install these yourself. The steps are under Installing, below. "On the PATH" means that the computer can find the program from any folder. EZ Karaoke checks for these programs every time it starts, and says what is missing.
+On Windows, EZ Karaoke offers to install these for you. On a Mac you install them yourself: the steps are under Installing, below. "On the PATH" means that the computer can find the program from any folder. EZ Karaoke checks for these programs every time it starts, and says what is missing.
 
 - **Python**, 3.10 to 3.14. Newer ones haven't been tried with EZ Karaoke yet, so its launcher doesn't take them.
 - **ffmpeg** and **ffprobe**, on the PATH. The build has to include libass, libx264 and libmp3lame. The usual full builds do.
-- **[Ultimate Vocal Remover 6](https://github.com/Anjok07/ultimatevocalremovergui)**, with its command-line program `UVR_CLI` on the PATH. It comes with one model of its own. Download the vocal models named below in its Download Center: EZ Karaoke doesn't check for those when it starts.
+- **[Ultimate Vocal Remover 6](https://github.com/Anjok07/ultimatevocalremovergui)**, with its command-line program `UVR_CLI` on the PATH. It comes with one model of its own. EZ Karaoke was made with two others, named below. On Windows it offers those too, the first time it starts.
 
 EZ Karaoke gets these itself, and keeps them outside of its own folder, so a new version can use them too (see Upgrading, below):
 
@@ -67,16 +67,24 @@ In all, the first setup downloads about 6.5 GB with an NVIDIA card, and about 4 
 
 ### Windows
 
+1. Download EZ Karaoke from [Releases](https://github.com/codysandwith/EZ-Karaoke/releases) (the `.zip`), and unpack it anywhere you like, except in `C:\Program Files`. That gives a folder `EZ-Karaoke`, which only holds the app.
+2. Double-click `EZ-Karaoke.exe`. If Windows warns that it doesn't know this program, click More info, then Run anyway.
+3. It looks for what it needs, and offers to install what is missing: Python, ffmpeg, Ultimate Vocal Remover 6 in the version for your graphics card, two vocal models and its Python packages. Press Enter, and leave it running. If it stops halfway, start it again and it goes on from there.
+
+To keep it at hand, right-click its icon on the taskbar while it runs, and pick Pin to taskbar.
+
+The Python packages and your settings go in a folder `EZ Karaoke` in your home folder, such as `C:\Users\you\EZ Karaoke`. The speech model, your graphics and your projects go there too, unless you pick another Data Directory in the Settings, for example on a drive with more room.
+
+#### Installing the rest by hand
+
+If you'd rather do it yourself, or if something can't be installed:
+
 1. **Python.** Install Python 3.14. Don't take the newest one from python.org: EZ Karaoke hasn't been tried with anything newer than 3.14 yet, and its launcher doesn't take it. The quickest way is winget, Windows' own install command. Right-click the Start button and pick Terminal (on Windows 10: Windows PowerShell), type `winget install Python.Python.3.14` and press Enter. If it asks whether you agree to its terms, type Y.
 2. **ffmpeg.** In the same window: `winget install Gyan.FFmpeg`. Close the window when it is done.
 3. **Ultimate Vocal Remover 6.** Get it from [its page](https://github.com/Anjok07/ultimatevocalremovergui), which says which of its installers fits your graphics card. In the installer, on the Additional Tasks page, tick "Add UVR to the command line (PATH)". It is off unless you tick it, and EZ Karaoke can't find UVR without it. If UVR is installed already, the same box is in its Settings Guide (the wrench button), on the General page.
 4. **The vocal models.** Open Ultimate Vocal Remover. In its Choose Model list, pick Download More Models: that opens the Download Center. Search it for "Deux" and for "Karaoke", and download these two. EZ Karaoke was built and tested with them:
    - **Mel-Band Roformer Deux**, by becruily (`becruily_deux.ckpt`). It gives the vocals and the music.
    - **BS-Roformer Karaoke**, by anvuew (`karaoke_bs_roformer_anvuew.ckpt`). Optional: a second split that leaves the backing vocals in the music.
-5. **EZ Karaoke.** Download it from [Releases](https://github.com/codysandwith/EZ-Karaoke/releases) (the `.zip`), and unpack it anywhere you like, except in `C:\Program Files`. That gives a folder `EZ-Karaoke`, which only holds the app. The Python packages and your settings go in a folder `EZ Karaoke` in your home folder, such as `C:\Users\you\EZ Karaoke`. The speech model, your graphics and your projects go there too, unless you pick another Data Directory in the Settings, for example on a drive with more room.
-6. Double-click `EZ-Karaoke.exe`. To keep it at hand, right-click its icon on the taskbar while it runs, and pick Pin to taskbar. If Windows warns that it doesn't know this program, click More info, then Run anyway. The first time, it checks for the programs above and offers to install its Python packages. That is a big download, and only needed once.
-
-If it says that ffmpeg can't make MP4 files although you installed the right one: Ultimate Vocal Remover's folder holds an ffmpeg of its own that can't, and Windows uses whichever comes first on the PATH. To put yours first, press the Windows key, type "environment variables", and open "Edit environment variables for your account". Select Path and click Edit. Select the line that ends in "Ultimate Vocal Remover 6" and click Move Down until it is the last one. Click OK, then start EZ Karaoke again.
 
 ### Mac
 
@@ -89,13 +97,6 @@ Not tried on a Mac, so take this as a starting point. Apple Silicon only.
 ### Upgrading
 
 When there is a new version, the main menu has a yellow option at the top, such as "Update to 1.0.0-beta4". Select it to see what's new and to download it. EZ Karaoke then restarts as the new version. If something goes wrong, you keep the version you had.
-
-1.0.0-beta2 and older can't do that yet. To upgrade by hand:
-
-1. Close EZ Karaoke.
-2. Download the new version and unpack it somewhere else than the old one.
-3. Start it. It has the same settings, graphics, speech model and projects, and only downloads the Python packages that changed.
-4. Delete the folder of the old version. Nothing of yours is in it, unless you put it there: a `settings.yml` next to the launcher, or a Data Directory in that folder.
 
 Going back to an older version isn't supported. If a newer version has changed how the settings are stored, an older one says so and stops, without changing anything.
 
@@ -127,7 +128,7 @@ Splitting, timing, previewing and making the files all happen on your computer. 
 - **Looking up lyrics** on lrclib.net: sends the song's title and artist.
 - **Look up Meta Info Online**, on musicbrainz.org: sends the title, artist, album and length.
 - **Search Album Art**, on musicbrainz.org and coverartarchive.org: sends the artist and album you type.
-- **Downloads:** the Python packages on the first start, and the speech model.
+- **Downloads:** the speech model, and what is missing on the first start: Python, ffmpeg, Ultimate Vocal Remover, the vocal models and the Python packages.
 
 Ultimate Vocal Remover is a separate program. When you open its window, it checks for updates and news by itself. Its page lists everything it does. It doesn't send your audio either.
 
@@ -177,7 +178,7 @@ If you feel a type of way about the use of AI in application development or for 
 - The speech model: MMS_FA, from Meta's Massively Multilingual Speech project, by way of torchaudio.
 - [LRCLIB](https://lrclib.net) for lyrics, [MusicBrainz](https://musicbrainz.org) for song details, and the [Cover Art Archive](https://coverartarchive.org) for album art.
 - [FFmpeg](https://ffmpeg.org) makes the MP4 and the MP3, and reads every kind of audio file. Inside it, libass draws the MP4's words, x264 makes its video and LAME makes the MP3.
-- Python, PyTorch, torchaudio, NumPy, Pillow, PyYAML, sounddevice (with PortAudio) and soundfile (with libsndfile).
+- Python, PyTorch, torchaudio, NumPy, Pillow, PyYAML, sounddevice (with PortAudio), soundfile (with libsndfile) and, on Windows, msvc-runtime (Microsoft's Visual C++ runtime).
 - The Stick count-in sound is one hit of [Drumsticks #2](https://bigsoundbank.com/drumsticks-2-s1489.html) by Joseph Sardin, BigSoundBank.com (CC0).
 - The Pitch Pipe is a Hohner Super 64 harmonica from the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) (CC0).
 - The icon is made of two free ones: a hammer from [Material Design Icons](https://pictogrammers.com/library/mdi/) (Apache 2.0) and a microphone from [Tabler Icons](https://tabler.io/icons) (MIT). Their licenses are in [icon licenses.txt](launcher/icon%20licenses.txt).
