@@ -105,7 +105,7 @@ def test_what_the_app_needs_is_in_both(windows, unix, top):
 def test_nothing_private_or_only_for_developers(windows, unix, top):
     """And never anything that could be somebody's music, lyrics or settings."""
     for path in (name[len(top):] for name in [*windows, *unix]):
-        assert not path.startswith(("tools/", "tests/", "Projects/", "assets/", "songs/", "experiments/", ".venv/", "models/")) and "test_" not in path and path not in ("CLAUDE.md", "settings.yml"), path
+        assert not path.startswith(("tools/", "tests/", "Projects/", "projects/", "graphics/", "assets/", "songs/", "experiments/", ".venv/", "models/")) and "test_" not in path and path not in ("CLAUDE.md", "settings.yml"), path
         assert not path.lower().endswith(NEVER) or path in FREE, path
 
 

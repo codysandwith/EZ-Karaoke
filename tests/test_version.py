@@ -38,6 +38,6 @@ def test_websites_are_told_the_same_version(monkeypatch, tmp_path):
     told = []
     def answer(request, timeout):
         told.append(request.get_header("User-agent")); r = io.BytesIO(json.dumps([]).encode()); r.headers = {"Content-Length": "2"}; return r
-    monkeypatch.setattr("urllib.request.urlopen", answer); monkeypatch.setattr(speech, "FOLDER", tmp_path)
+    monkeypatch.setattr("urllib.request.urlopen", answer); monkeypatch.setattr(paths, "MODELS", tmp_path)
     lrclib.get(q="x"); songinfo.get("recording", float("inf"), threading.Event(), query="x"); speech.download("MMS_FA", lambda percent: None, threading.Event())
     assert told == [paths.AGENT] * 3

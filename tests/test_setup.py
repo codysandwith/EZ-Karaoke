@@ -198,5 +198,13 @@ def test_installed_with_pip_the_packages_are_there_already(here, ran, capsys):
 
 def test_nothing_has_to_be_installed_for_setup_itself():
     """setup.py runs before the Python packages are there: with a Python that cannot find any, it still loads."""
-    done = subprocess.run([sys.executable, "-S", "-c", "import ez_karaoke.setup"], cwd=setup.ROOT, capture_output=True, text=True, check=False)
+    done = subprocess.run([sys.executable, "-S", "-c", "import ez_karaoke.setup"], cwd=setup.APP, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(("number", "code"), [(setup.SETTINGS_SCHEMA, 0), (setup.SETTINGS_SCHEMA + 1, 1)])
+def test_after_a_newer_version_nothing_changes(here, ran, capsys, number, code):
+    """Not even when packages are missing, and also when it was installed with pip."""
+    setup.SETTINGS.write_text(f"schema_version: {number}\ndefault_disc_id: ''\n", encoding="utf-8"); was = setup.SETTINGS.read_bytes()
+    assert setup.main() == setup.main(packages=False) == code
+    if code: assert not ran and setup.SETTINGS.read_bytes() == was and not setup.READY.exists() and capsys.readouterr().out == (setup.NEWER + "\n") * 2

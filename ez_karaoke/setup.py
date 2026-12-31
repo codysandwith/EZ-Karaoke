@@ -5,11 +5,12 @@ Exit code 0: ready.
 """
 import ctypes.util, datetime, os, platform, random, re, shutil, subprocess, sys
 
-from .paths import PYTHON, ROOT, SETTINGS, STANDARD, VENV
+from .paths import APP, PYTHON, SETTINGS, SETTINGS_SCHEMA, STANDARD, VENV, VERSION
 
 READY = VENV / "ready.txt"                              # what was installed, once that worked
-NEEDS = ROOT / "requirements.txt"
+NEEDS = APP / "requirements.txt"
 SYSTEM = {"Windows": "windows", "Darwin": "mac"}.get(platform.system(), "linux")
+NEWER = f"Error, version {VERSION} cannot be run - the app has already been upgraded to a newer version"
 PATH_HELP = "Then close this window and start again, so it notices."
 
 
@@ -62,6 +63,13 @@ def check_settings():
         return f"{STANDARD} is missing. It comes with EZ Karaoke, so download it again."
 
 
+def upgraded():
+    """Has a newer version of the app upgraded the App Settings already? Then this one must not touch them, nor the Python packages, which they share.
+    Only the number is read: nothing that reads YAML is there yet."""
+    found = SETTINGS.exists() and re.search(r"(?m)^schema_version:[ \t]*(\d+)", SETTINGS.read_text(encoding="utf-8-sig"))
+    return bool(found) and int(found[1]) > SETTINGS_SCHEMA
+
+
 def make_settings():
     """The first time, or after they were deleted: start with the standard settings."""
     if SETTINGS.exists(): return
@@ -97,7 +105,7 @@ def torch_from():
 
 def install():
     """The Python packages, in a folder of their own. Returns whether it worked."""
-    print("\nThe Python packages still have to be installed, in this folder only.")
+    print(f"\nThe Python packages still have to be installed, in a folder of their own: {VENV}")
     print("Only new ones are downloaded." if READY.exists() else "It's a big download, up to 3 GB with an NVIDIA graphics card, and only needed once.")
     if sys.stdin.isatty() and input("Press Enter to install them, or type N to stop: ").strip().lower().startswith("n"):
         return False
@@ -115,10 +123,11 @@ def install():
 
 
 def main(packages=True):
-    """Run every check, and install the Python packages if they are missing or the list of them has changed.
+    """Stop if a newer version of the app has been used: then nothing is changed. Run every check, and install the Python packages if they are missing or the list of them has changed.
     packages: off when the app was installed with pip, which has done that part.
     The checks are only shown when there is something to do. Then make the App Settings and a Default DiscID if there are none.
     Returns the exit code: 0 ready, 1 not."""
+    if upgraded(): print(NEWER); return 1
     ready = not packages or READY.exists() and READY.read_text(encoding="utf-8") == NEEDS.read_text(encoding="utf-8") and bool(said(PYTHON, "--version"))
     problems = [(name, check()) for name, check in CHECKS]
     missing = [(name, p) for name, p in problems if p]

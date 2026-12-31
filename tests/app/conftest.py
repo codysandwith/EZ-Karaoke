@@ -23,7 +23,7 @@ from stage import CR, ESC, imported, press, tone
 
 LRC = "\n".join(f"[00:{a:02}.00]{w}" for a, w in ((1, "one two three"), (4, "four five six"), (7, "seven eight nine"), (10, "")))
 # What the tests put something else in the place of. It's all put back after each test.
-STAND_INS = ((app.log, "LOG"), (app, "LAST"), (app, "run"), (app, "view"), (paths, "GRAPHICS"), (speech, "FOLDER"), (ui, "system_picker"), (ui, "view"), (lrclib, "search"), (songinfo, "look_up"), (covers, "search"), (covers, "cover"), (editor, "Audio"), (setup, "SETTINGS"),
+STAND_INS = ((app.log, "LOG"), (app, "LAST"), (app, "run"), (app, "view"), (paths, "GRAPHICS"), (paths, "MODELS"), (ui, "system_picker"), (ui, "view"), (lrclib, "search"), (songinfo, "look_up"), (covers, "search"), (covers, "cover"), (editor, "Audio"), (setup, "SETTINGS"),
              (timing, "score"), (timing, "time_words"), (timing, "find_beats"))
 
 
@@ -31,11 +31,11 @@ def enter(folder, monkeypatch):
     """From here on, the app only uses this folder. Returns its settings."""
     for module, name in STAND_INS: monkeypatch.setattr(module, name, getattr(module, name))
     monkeypatch.setitem(speech.SPEECH_MODELS["MMS_FA"], "url", (folder / "far.bin").as_uri())
-    app.log.LOG, app.LAST, paths.GRAPHICS, speech.FOLDER = folder / "log.txt", folder / "last.txt", folder / "graphics", folder / "speech"
+    app.log.LOG, app.LAST = folder / "log.txt", folder / "last.txt"
     app.SCORES.clear()
     file = folder / "settings.yml"
     if not file.exists(): file.write_text(pj.dump({**pj.DEFAULTS, "default_disc_id": "9999"}), encoding="utf-8")
-    settings = pj.Settings(file); settings.set(projects_directory=str(folder / "Projects")); return settings
+    settings = pj.Settings(file); paths.use(settings.data); return settings
 
 
 # ---- stand-ins for the programs and the website
@@ -83,7 +83,7 @@ def add_lyrics(room, settings, p):
 
 
 def time_it(room, settings, p):
-    speech.FOLDER.mkdir(exist_ok=True); (speech.FOLDER / "model.pt").write_bytes(b"x")
+    speech.folder().mkdir(parents=True, exist_ok=True); (speech.folder() / "model.pt").write_bytes(b"x")
     timing.time_words, timing.find_beats = fake_times, fake_beats
     press(settings, app.project_screen, "3", "@Auto-time", "?Karaoke Editor", ESC, args=(p,))
 

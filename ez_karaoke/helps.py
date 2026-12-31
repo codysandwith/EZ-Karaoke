@@ -26,7 +26,7 @@ DELETE: Deletes the selection""",
 Allows you to configure default settings for your projects - most of these settings can be updated on a per-project basis.
 
 Directories
- - Projects Directory: Where your projects are kept
+ - Data Directory: Where your projects, graphics and speech model are kept
  - Finished Karaoke Directory: Where finished karaoke files go
 
 Audio
@@ -92,14 +92,14 @@ You can look up meta info online so that it can be used in the Title and Outro c
 We always need an original of the song in the project directory - "Bring file into project" allows you to choose if the app should copy the song file, or move it.""",
 
     "Project Selector": """\
-These are the projects in your Projects Directory. "Most recent" puts the one you worked on last first.
+These are the projects in your Data Directory. "Most recent" puts the one you worked on last first.
 
 - TAB changes how the list is sorted, which is remembered. / searches all pages: the words can be in any order, and ESC clears the search.
 - DELETE removes the project's whole folder for good, not to a recycle bin: the song in it, the split audio, the lyrics and every timing. A song that was moved in has no other copy. It asks first. Finished karaoke files go with it, unless the App Settings send them to a Finished Karaoke Directory.
 - Press 'i' to import an existing project from a different directory""",
 
     "Project Importer": """\
-This brings a project from another folder into your Projects Directory.
+This brings a project from another folder into your Data Directory.
 
 - Copy leaves the original folder as it is. Move deletes it once everything has been copied.
 - A title or artist that you change here is saved in the project that is brought in, and its folder is named after them. With Copy, the original keeps the old ones.

@@ -24,4 +24,7 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-"%HERE%.venv\Scripts\python.exe" -B -m ez_karaoke %*
+rem The same rule as in ez_karaoke\paths.py: next to this file if settings.yml is, and else in the home folder.
+set "OWN=%USERPROFILE%\EZ Karaoke\"
+if exist "%HERE%settings.yml" set "OWN=%HERE%"
+"%OWN%.venv\Scripts\python.exe" -B -m ez_karaoke %*

@@ -5,7 +5,7 @@
 import os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 
-from . import cards, cdg, counting, covers, images, log, lyricfile as lf, memory, project as pj, sizes, songinfo, speech, ui
+from . import cards, cdg, counting, covers, images, log, lyricfile as lf, memory, paths, project as pj, sizes, songinfo, speech, ui
 from .browse import LYRIC_SORTS, Place, browse, choose, plain
 from .paths import BANNER, LAST, VERSION
 from .project import KINDS, Project, Settings
@@ -86,6 +86,8 @@ CARD_TIME = "Minimum Time (s)"
 VOLUMES = {"Master Volume": ("master_volume", "How loud the app plays, 0 to 100. It never changes the finished files."),
            "Default Pitch Pipe Volume": ("default_pitch_pipe_volume", "Default Pitch Pipe Volume, 0 to 100")}
 
+IN_PROJECT = "<Project Folder>"                         # a Finished Karaoke Directory that isn't set
+
 SPLIT_MODELS = [("Full Vocal Split Model", "preferred_full_vocal_split_model"), ("Backing Vocal Split Model", "preferred_backing_vocal_split_model")]
 
 
@@ -100,7 +102,7 @@ def app_settings(keys, settings):
     Left and right on a volume move it in steps of 5."""
     at, opened = 0, set()
     while True:
-        rows = [Row("Directories", header=True), Row("Projects Directory", settings["projects_directory"]), Row("Finished Karaoke Directory", settings["finished_karaoke_directory"] or "<Projects Directory>"),
+        rows = [Row("Directories", header=True), Row("Data Directory", str(settings.data)), Row("Finished Karaoke Directory", str(set_folder(settings) or IN_PROJECT)),
                 Row("Audio", header=True), Row("Audio Device", settings["audio_device"] or "<System Default>"), Row("Master Volume", ui.volume_bar(settings["master_volume"])),
                 Row("Default Project Settings", header=True), Row("Colors", swatches(settings.colors)),
                 *(Row(name) for name, *_ in CARDS),
@@ -113,15 +115,12 @@ def app_settings(keys, settings):
         if name == "Default Build Format": settings.set(default_build_format=next_format(settings["default_build_format"], k))
         elif k in ("left", "right"):
             if name in VOLUMES: settings.set(**{VOLUMES[name][0]: ui.volume_step(settings[VOLUMES[name][0]], k)})
-        elif name == "Projects Directory":
-            if folder := ui.pick_path(keys, "Projects Directory", "folder", settings.projects):
-                settings.set(projects_directory=settings.shown(folder))
-                tell(keys, "Projects Directory", f"New projects go in {settings['projects_directory']} from now on.\nExisting projects stay where they are. Import them to see them in the list again.")
+        elif name == "Data Directory": guard(keys, data_directory, keys, settings)
         elif name == "Finished Karaoke Directory":
-            i = drop_down(keys, "Finished Karaoke Directory", [("<Projects Directory>", "each song's files stay in its own project"), ("Pick a folder", "all finished files go there, without subfolders")],
+            i = drop_down(keys, "Finished Karaoke Directory", [(IN_PROJECT, "each song's files stay in its own project"), ("Pick a folder", "all finished files go there, without subfolders")],
                           bool(settings["finished_karaoke_directory"]))
             if i == 0: settings.set(finished_karaoke_directory="")
-            elif i == 1 and (folder := ui.pick_path(keys, "Finished Karaoke Directory", "folder", set_folder(settings))): settings.set(finished_karaoke_directory=settings.shown(folder))
+            elif i == 1 and (folder := ui.pick_path(keys, "Finished Karaoke Directory", "folder", set_folder(settings))): settings.set(finished_karaoke_directory=settings.written(folder))
         elif name == "Audio Device": guard(keys, audio_device, keys, settings)
         elif name in VOLUMES: key, question = VOLUMES[name]; settings.set(**{key: number(keys, name, question, settings[key], 0, 100)})
         elif name in dict(SPLIT_MODELS): guard(keys, preferred_model, keys, settings, name, dict(SPLIT_MODELS)[name])
@@ -130,6 +129,24 @@ def app_settings(keys, settings):
         elif name == "Default DiscID": settings.set(default_disc_id=type_text(keys, "Default DiscID", "", settings["default_disc_id"]))
         elif card := next((c for c in CARDS if c[0] == name), None): default_card(keys, settings, *card[1:])
         else: colors(keys, settings.colors, lambda new: settings.set(colors=new))
+
+
+def data_directory(keys, settings):
+    """Pick another Data Directory. When there is something in the old one, it can all be moved there, unless the new one has the same folders already."""
+    old = settings.data; to = ui.pick_path(keys, "Data Directory", "folder", old if old.is_dir() else None)
+    if not to or to.resolve() == old.resolve(): return
+    names, there = pj.holds(old), pj.holds(to); both = [n for n in names if n in there]
+    if names:
+        listed = lambda of: " and ".join(filter(None, [", ".join(of[:-1]), of[-1]]))
+        leave = ("Use the new folder, move nothing", f"everything in {old} stays there")
+        head = f"There are {listed(both)} in both folders, so they cannot be moved:\n{old}\n{to}" if both else f"Your {listed(names)} are in:\n{old}\n\nThe new folder is:\n{to}"
+        i = drop_down(keys, "Data Directory", [leave] if both else [("Move everything", "to the new folder"), leave], head=head)
+        if i is None: return
+        if i == 0 and not both:
+            shown = lambda percent: ui.busy(keys, f"Moving everything to {to}...  {percent}%"); ui.busy(keys, f"Moving everything to {to}...")
+            if left := pj.move_data(settings, to, shown): tell(keys, "Data Directory", "Everything is in the new folder. These couldn't be removed from the old one:\n" + "\n".join(map(str, left)))
+            return
+    pj.use_data(settings, to)
 
 
 def change_title_format(keys, settings):
@@ -467,7 +484,7 @@ def project_selector(keys, settings):
 
 
 def project_importer(keys, settings):
-    """Bring a project in from another folder, by copying or moving it, and open it. One that is already in the Projects Directory is just opened.
+    """Bring a project in from another folder, by copying or moving it, and open it. One that is already in the Data Directory is just opened.
     Stops if the folder isn't an EZ Karaoke project."""
     folder = ui.pick_path(keys, "Pick a project folder", "folder")
     if not folder: return
@@ -1090,7 +1107,7 @@ def main():
     Exits if it isn't run in a terminal window."""
     for s in (sys.stdout, sys.stderr): s.reconfigure(encoding="utf-8", errors="replace")
     if not sys.stdin.isatty(): sys.exit("EZ Karaoke needs a terminal window.")
-    settings = Settings()
+    settings = Settings(); paths.use(settings.data)
     with ui.Keys() as keys:
         if len(sys.argv) > 1: guard(keys, new_project, keys, settings, Path(sys.argv[1]))
         main_menu(keys, settings)
