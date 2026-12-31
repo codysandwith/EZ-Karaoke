@@ -1343,6 +1343,11 @@ class Editor:
         elif float(text) * 100 > WIDEST: self.message = f"It can be {WIDEST // 100} seconds at most."
         else: self.set_gap(round(float(text) * 100))
 
+    def over_count(self):
+        """Is a count-in heard while the Pitch Pipe plays? A count-in without a sound doesn't matter. A hit rings for about 0.15 s."""
+        (at, _), *others = self.timing()[3]
+        return any(at - 0.149 < t < at + pitch.LONG - 0.001 for t, _ in others)
+
     def suggest_pitch(self):
         """Set the Pitch Pipe to the note of the first word (or its first syllable), as it is heard in the split vocals. If none is heard, it starts at C4."""
         r = next(i for i, x in enumerate(self.rows) if x[0] == "line"); word = lf.whole(self.rows[r][1][0]); vocals = self.project.stem(self.project["split_vocals"])
@@ -1359,7 +1364,13 @@ class Editor:
         return [cd.text_value(text, self.nothing(self.rows[self.cur[0]])),
                 self.clock(self.card_up(self.cur[0])), lf.capital(self.no_end()) if s["until"] is None and s["kind"] == "outro" else self.no_end() if s["until"] is None else self.clock(s["until"]),
                 *(cd.graphic_value(k, s[k]) for k in pj.KINDS), *[sung] * ("Pitch Pipe" in self.fields()),
-                *[f"{pj.NONE} (plays at the very start)" if s["gap"] is None else f"{s['gap'] / 100:.2f} s before the first word"] * ("Pitch Pipe Gap" in self.fields()), ""]
+                *[self.gap_value(s["gap"])] * ("Pitch Pipe Gap" in self.fields()), ""]
+
+    def gap_value(self, gap):
+        """What the Pitch Pipe Gap shows. In red if the note and the count-in are heard at the same time. That is allowed."""
+        if gap is None: return f"{pj.NONE} (plays at the very start)"
+        shown = f"{gap / 100:.2f} s before the first word"
+        return f"{RED}{shown}, over the count-in{OFF}" if self.over_count() else shown
 
     def no_end(self):
         """When the card the cursor is on goes away if its end isn't set."""

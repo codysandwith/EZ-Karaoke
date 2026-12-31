@@ -259,3 +259,16 @@ def test_where_the_note_is_in_the_sound(tmp_path):
     e = start(GAPPED.replace("0:10", "0:05"), cards=False); hits = build.arrange(e.project, APP, "mp4", 60)[3]
     build.mix(sing(tmp_path / "s.wav", (10, None)), tmp_path / "o.wav", 0, 0, hits); x, rate = sf.read(tmp_path / "o.wav"); loud = np.flatnonzero(abs(x).max(1) > 0)
     assert loud[0] / rate == pytest.approx(2.4, abs=.02) and loud[-1] / rate == pytest.approx(4, abs=.01)
+
+
+@pytest.mark.parametrize("gap, sound, red", [("1.00", "click", True), ("0.00", "stick", True), ("1.99", "click", True), ("2.00", "click", False), ("3.00", "click", False), ("1.00", "none", False)])
+def test_a_note_over_the_count_in_is_red(gap, sound, red):
+    """The count-in is heard from 2 seconds before the first word on. It's only a warning: the note stays where it is."""
+    count = f"[screen | count 2 seconds | sound {sound}]" if sound != "none" else "[screen | count 2 seconds]"
+    e = start(GAPPED.replace("1.00", gap).replace("one@", count + "\none@"), cards=False); on_gap(e); said = f"{gap} s before the first word"
+    assert (editor.RED + said + ", over the count-in" in "\n".join(e.draw(140, 40))) == red and (said + ", over" in look(e)) == red and said in look(e), look(e)
+    assert finished(e) == pytest.approx(10 - float(gap) - pitch.LONG)
+
+
+def test_the_count_in_of_a_later_screen_counts_only_if_it_is_there():
+    e = on_gap(start(GAPPED + "\n[screen | count 2 seconds | sound click]\nthree@0:20.00\n", cards=False)); assert "over the count-in" not in look(e)
