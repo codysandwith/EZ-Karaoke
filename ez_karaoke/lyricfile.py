@@ -545,6 +545,11 @@ def whole(word):
     return bare("".join(t for t, _ in word))
 
 
+def sung(lines):
+    """The words of these lines the way they are sung, to compare them: without line ends, capitals and punctuation."""
+    return [w for w in (re.sub(r"\W", "", whole(w)).casefold() for l in lines for w in l) if w]
+
+
 def tidy_marks(rows):
     """Only a line's first word can carry size characters."""
     for r in rows:

@@ -1160,6 +1160,13 @@ class Editor:
         if why := self.followed(n): return [], why
         return names, "" if names else "No other screen has a name yet."
 
+    def pin_list(self):
+        """The names of pin_choices() as the list shows them, those with the same lyrics as this screen first: [(name, are they the same?)].
+        A pinned screen shows the words of another one, so then its own from before go by."""
+        n = self.screen_of(self.cur[0]); s = self.settings(n); mine = lf.sung(lf.unhide(s["before"]) if s["pin"] and s["before"] else lf.content(self.rows, n))
+        same = lambda name: bool(mine) and lf.sung(lf.content(self.rows, lf.named(self.rows, name))) == mine
+        return sorted(((name, same(name)) for name in self.pin_choices()[0]), key=lambda x: not x[1])      # sorted() keeps the order of the song within both
+
     def shared(self, n):
         """Pinned screens in the other screens files that have words of screen n: [(file, its rows, screen, all the same words)]. And whether
         some screen there is pinned to a screen with words of this one."""
@@ -2334,8 +2341,9 @@ def loop(ed, keys):
                 i = ui.drop_down(keys, f"Audio Track of S{ed.seq + 1}", [ed.project.stem_name(n) if n else pj.NONE for n in names], names.index(now) if now in names else 0)
                 if i is not None: ed.picked_track(names[i])
             elif ed.asked == "pin":
-                ed.asked = None; names = [None] + ed.pin_choices()[0]; now = ed.settings(ed.screen_of(ed.cur[0]))["pin"]
-                i = ui.drop_down(keys, "Pin Lyrics To", [x or pj.NONE for x in names], names.index(now) if now in names else 0)
+                ed.asked = None; found = ed.pin_list(); names = [None, *(name for name, _ in found)]; now = ed.settings(ed.screen_of(ed.cur[0]))["pin"]
+                # it starts on the screen it is pinned to, or else on the first one with the same lyrics, so that Enter picks that
+                i = ui.drop_down(keys, "Pin Lyrics To", [pj.NONE, *((name, f"{ui.GREEN}same lyrics{ui.OFF}" * same) for name, same in found)], names.index(now) if now in names else int(not now and any(same for _, same in found)))
                 if i is not None: ed.pin_to(names[i])
             elif ed.asked and ed.asked.startswith("preview"):
                 kind, ed.asked = ed.asked.split()[1], None
