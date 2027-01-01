@@ -38,7 +38,7 @@ HELP = [
     ("+ -", "play faster / slower, 25% to 100%. Only here, never in the finished files"),
     ("TAB", "switch between the original song and your Audio Sequences"),
     ("s", "Shift Everything: move it and all that comes after it"),
-    ("u", "Audio Sequences: choose which audio track plays from here on. Opens the one at this card, screen or line, or starts a new one where the music is"),
+    ("u", "Audio Sequences: choose which audio track plays from here on. Opens the one at this card, screen or line, or starts a new one there. If you haven't moved since pausing, the new one begins exactly where the music is"),
     ("CTRL+Z CTRL+Y", "undo / redo"), ("ESC", "one step back; everything is already saved"),
     ("", "A CARD, after Enter"),
     ("up down", "pick a setting"), ("left right", "change it"), ("Enter", "type it, or pick from a list"), ("t", "its time: , . to adjust, < > for fine adjustment"), ("p", "on a graphic: see it with the words on it, in your image viewer"),
@@ -126,6 +126,7 @@ class Editor:
         self.kept = project.tracks()                    # as they are saved
         self.seqs = [list(s) for s in self.kept]        # the same, and maybe one whose track hasn't been picked yet: its name is ""
         self.seq = None                                 # the number of the one that is open, counted from 0
+        self.exact = None                               # where the music was when it was opened, if the cursor hadn't been moved since the pause
         self.part, self.removing = 0, False             # which of its settings is selected: 0 the track, 1 the time; asking whether to remove it
         self.sequenced = False                          # what is heard: the sequences, or the original song. TAB
         self.asked = None                               # (kind) a graphic has to be picked, or previewed; the loop does that
@@ -1592,9 +1593,11 @@ class Editor:
                 ("Ends", self.seq_clock(i + 1) if i + 1 < len(self.seqs) else "end of song")]
 
     def open_audio(self):
-        """The key u: open the first sequence at the highlighted card, screen or line, or else make a new one where the music is. The very first one is at 0."""
+        """The key u: open the first sequence at the highlighted card, screen or line, or else make a new one there.
+        It begins when that place does, or exactly where the music is if the cursor hasn't been moved since the song was paused. The very first one is at 0."""
         if self.audio.playing: self.pause()
-        self.fix_cursor(); begun = self.begun_at(); mine = [i for i, (c, _) in enumerate(self.seqs) if self.points_at(c, begun) == self.cur]; at = max(0, self.at) if self.seqs else 0
+        self.fix_cursor(); begun = self.begun_at(); mine = [i for i, (c, _) in enumerate(self.seqs) if self.points_at(c, begun) == self.cur]
+        at = max(0, next(t for p, t in begun if p == self.cur) if self.moved else self.at) if self.seqs else 0; self.exact = None if self.moved else self.at
         if not mine:
             near = next((i for i, (c, _) in enumerate(self.seqs) if abs(c - at) < GAP), None)
             if near is not None: self.message = f"S{near + 1} already begins at {self.seq_clock(near)}. Play the song to where the new one should begin."; return
@@ -1607,7 +1610,8 @@ class Editor:
     def close_seq(self):
         """Back to the whole song. One that never got a track is gone again."""
         if self.audio.playing: self.at = self.now(); self.audio.pause()
-        self.seqs = [list(s) for s in self.kept]; self.seq, self.removing, self.moved = None, False, True
+        dropped = len(self.seqs) > len(self.kept); self.seqs = [list(s) for s in self.kept]; self.seq, self.removing, self.moved = None, False, True
+        if dropped and self.exact == self.at: self.cur, self.moved = self.row_at(self.at), False       # nothing happened: another u begins at the same spot
         self.fix_cursor(); self.listen(self.before_seq and bool(self.kept)); self.seek(max(self.top(), self.at), self.earlier)
 
     def put_seqs(self, seqs, mine=None):
