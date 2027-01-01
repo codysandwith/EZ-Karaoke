@@ -56,7 +56,22 @@ def test_the_title_card_may_be_later():
 # ---- u
 def test_u_opens_the_one_that_is_there():
     e = song(ABC, (0, ANVUEW), (600, DEUX), (700, ANVUEW)); on(e, "aa"); press(e, "u"); assert e.seq == 1 and len(e.seqs) == 3        # the first of the two
-    press(e, ESC); on(e, "bb"); e.at = 1500; press(e, "u"); assert e.seqs[e.seq] == [1500, ""] and e.seq == 3
+    press(e, ESC); on(e, "bb"); e.at = 1500; press(e, "u"); assert e.seqs[e.seq] == [1000, ""] and e.seq == 3
+
+
+def test_a_new_one_begins_at_what_is_highlighted():
+    """Once the cursor has been moved, the music no longer counts: a line begins at its first word, a screen when it appears, a card at its own start."""
+    e = song(SONG, (0, ANVUEW)); card = next(r for r, x in enumerate(e.rows) if x[0] == "interlude" and x[2] > 1500)
+    for place, begins in (([card, 0], e.rows[card][2]), ([next(r for r, x in enumerate(e.rows) if x[0] == "line" and e.pieces(r)[0][0] == "six"), -1], e.appears(1)), ([on(e, "four").cur[0], 0], 1200)):
+        pause_at(e, 4050); e.cur, e.moved = place, True; press(e, "u"); assert e.seqs[e.seq] == [begins, ""] and e.cur == place, (place, e.seqs); press(e, ESC)
+    pause_at(e, 4050); press(e, "up", "u"); assert e.seqs[e.seq][0] != 4050
+
+
+def test_the_exact_spot_after_a_pause():
+    """Also when a new one was dropped again. Not after moving, or after playing something else meanwhile."""
+    e = song(ABC, (0, ANVUEW))
+    for _ in range(2): pause_at(e, 2345) if not e.at else None; press(e, "u"); assert e.seqs[e.seq] == [2345, ""]; press(e, ESC)
+    press(e, "down", "u"); assert e.seqs[e.seq][0] == e.appears(1); press(e, ESC, "u"); assert e.seqs[e.seq][0] == e.appears(1)
 
 
 def test_u_while_it_plays():
@@ -64,7 +79,7 @@ def test_u_while_it_plays():
 
 
 def test_not_on_top_of_another():
-    e = song(ABC, (0, ANVUEW), (1500, DEUX)); on(e, "cc"); e.at = 1505; press(e, "u"); assert e.seq is None and "S2 already begins at 0:15.00." in e.message
+    e = song(ABC, (0, ANVUEW), (1500, DEUX)); pause_at(e, 1505); on(e, "cc"); e.moved = False; press(e, "u"); assert e.seq is None and "S2 already begins at 0:15.00." in e.message
 
 
 def test_ninety_nine_is_the_most():
@@ -86,6 +101,18 @@ def test_several_at_one_line_and_the_margin():
     e = song(ABC, (0, ANVUEW), (600, DEUX), (700, ANVUEW), (800, DEUX), (1200, ANVUEW)); assert re.search(r"^S2-4►    aa", plain(e), re.MULTILINE) and re.search(r"^  S5►    bb", plain(e), re.MULTILINE), plain(e)
     assert next(l for l in plain(e).split("\n") if "dd" in l) == "  " + narrow
     light = editor.BLUE; assert f"{light}S2-4►" in "\n".join(e.draw(100, 60))
+
+
+def test_a_screen_is_pointed_at():
+    """Screen 2 comes up at 29 s and is sung from 30 s. What begins in between points at the screen, and opens above it, with the screen before it still in view."""
+    e = song(ABC, (0, ANVUEW), (2899, DEUX)); assert e.appears(1) == 2900 and re.search(r"S2► +cc", plain(e)), plain(e)
+    on(e, "cc"); press(e, "u", "t"); e.begin(2900); opened = r" cc\n[^►]*\n\n +Sequence +S2\n.*\n.*\n +Ends +end of song\n\nS2►  --- screen 2 \[0:29\.00\]"
+    for c in (2900, 2999): e.begin(c); assert re.search(opened, plain(e)), plain(e)
+    assert "--- screen 2" in plain(e, 80, 16) and "Begins" in plain(e, 80, 16)          # also in a small window
+    e.begin(3000); assert re.search(r"Ends +end of song\n\nS2► +dd", plain(e)), plain(e)
+    e.begin(2950); press(e, ESC); assert e.cur == [e.points_at(2950)[0], -1] and re.search(r"S2►  --- screen 2", plain(e)), plain(e)
+    press(e, "u"); assert e.seq == 1 and len(e.seqs) == 2; press(e, ESC)                   # u on the screen's own line opens it
+    on(e, "dd"); press(e, "u"); assert e.seqs[e.seq] == [3000, ""]             # and on its first line it does not
 
 
 def test_a_card_is_pointed_at():
@@ -110,7 +137,7 @@ def test_its_color_and_its_keys():
 def test_left_and_right_go_through_all_of_them():
     """In order, wherever they are, also two at one line. They stop at the ends."""
     e = song(ABC, (0, ANVUEW), (600, DEUX), (700, ANVUEW), (2100, DEUX)); on(e, "aa"); press(e, "u"); assert e.seq == 1; seen = []
-    for k in ("right", "right", "right", "left", "left", "left", "left"): press(e, k); seen.append(e.seq); assert e.cur == [e.points_at(e.seqs[e.seq][0]), 0] and re.search(rf"Sequence +S{e.seq + 1}\n", plain(e))
+    for k in ("right", "right", "right", "left", "left", "left", "left"): press(e, k); seen.append(e.seq); assert e.cur == e.points_at(e.seqs[e.seq][0]) and re.search(rf"Sequence +S{e.seq + 1}\n", plain(e))
     assert seen == [2, 3, 3, 2, 1, 0, 0] and "This is the first one." in look(e) and len(saved(e)) == 4 and not e.undo
     press(e, "right", "t", "right", "."); assert e.part == 1 and saved(e)[2][0] == 705        # the time stays selected
     e.key(" "); assert e.audio.playing; press(e, "right"); assert not e.audio.playing and e.seq == 3
@@ -162,7 +189,7 @@ def test_none_for_one_that_was_there():
 
 
 def test_the_next_one_takes_the_place_of_the_first():
-    e = song(ABC, (0, ANVUEW), (1500, DEUX)); e.cur = [e.points_at(0), 0]; press(e, "u", "del"); assert "S2 then begins at 0:00.00, and becomes S1." in look(e); press(e, "y"); assert saved(e) == [[0, DEUX]]
+    e = song(ABC, (0, ANVUEW), (1500, DEUX)); e.cur = e.points_at(0); press(e, "u", "del"); assert "S2 then begins at 0:00.00, and becomes S1." in look(e); press(e, "y"); assert saved(e) == [[0, DEUX]]
     press(e, "u", "del", "y"); assert saved(e) == [] and UNSET in look(e)
 
 
@@ -173,7 +200,7 @@ def test_undo_mixes_with_the_words():
 
 
 def test_the_words_move_and_it_stays():
-    e = song(ABC, (0, ANVUEW), (1200, DEUX)); on(e, "bb"); press(e, "s", *"." * 60, ESC); assert saved(e)[1] == [1200, DEUX] and next(r for r, m in e.markers().items() if m == "S1-2►" or "2" in m) == e.points_at(1200)
+    e = song(ABC, (0, ANVUEW), (1200, DEUX)); on(e, "bb"); press(e, "s", *"." * 60, ESC); assert saved(e)[1] == [1200, DEUX] and next(p for p, m in e.markers().items() if "2" in m) == tuple(e.points_at(1200))
 
 
 # ---- the list, and the file
