@@ -71,7 +71,7 @@ SEQUENCE_HELP = [
     ("", "Help: Audio Sequence"),
     ("", "An Audio Sequence plays one audio track until the next sequence begins or the song ends. For example, use them to turn the backing vocals off for a few screens. Used by both MP4 and MP3+G"),
     ("", ""),
-    ("SPACE", "play from 2 seconds before the sequence, to hear the switch / pause"), ("Enter", "pick the track, or type the time"), ("left right", "go to the previous / next sequence"),
+    ("SPACE", "play from 2 seconds before the sequence, or before its Fade-out if that is selected / pause"), ("Enter", "pick the track, or type the time or the length of a fade. 0 is no fade"), ("left right", "go to the previous / next sequence"),
     ("t", "when it begins: , . to adjust, < > for fine adjustment"), ("DELETE", "remove it, after asking"), ("ESC", "done. Without a track, the sequence is removed"),
 ]
 DOWNBEAT_HELP = [
@@ -122,12 +122,13 @@ class Editor:
         self.shifting = None                            # Shift Everything is on: {"first": the first thing that moves, "name", "base": the song when it began, "total": how far it moved since, "open": is there something to take back?, ...}
         self.panel = None                               # which setting of a card is selected, when open
         self.moved = False                              # has the cursor been moved since the song was paused?
-        # the Audio Sequences: [[when it begins, in hundredths in the song, the name of its track]], by time, the first at 0. See Project.tracks()
-        self.kept = project.tracks()                    # as they are saved
+        # the Audio Sequences: [[when it begins, in hundredths in the song, the name of its track, its Fade-in, its Fade-out]], by time, the first at 0. See Project.sequences()
+        self.kept = project.sequences()                 # as they are saved
         self.seqs = [list(s) for s in self.kept]        # the same, and maybe one whose track hasn't been picked yet: its name is ""
         self.seq = None                                 # the number of the one that is open, counted from 0
+        self.faded = None                               # the fades that the sound player has now, see fades()
         self.exact = None                               # where the music was when it was opened, if the cursor hadn't been moved since the pause
-        self.part, self.removing = 0, False             # which of its settings is selected: 0 the track, 1 the time; asking whether to remove it
+        self.part, self.removing = 0, False             # which of its settings is selected: 0 the track, 1 the time, 2 the Fade-in, 3 the Fade-out; asking whether to remove it
         self.sequenced = False                          # what is heard: the sequences, or the original song. TAB
         self.asked = None                               # (kind) a graphic has to be picked, or previewed; the loop does that
         words, screens = self.lyrics.read(); there = {"words": words, "screens": screens}
@@ -265,6 +266,7 @@ class Editor:
         """Give the sound player the silence, the count-in sounds, the Pitch Pipe and the start and end of the finished song.
         Paused at the very start, it stays at the very start, also when that has moved."""
         hits = self.timing()[3]; top = self.top()
+        if self.sequenced and self.faded != self.fades(): self.listen(True)      # the finished song starts or ends somewhere else now
         self.audio.extras(self.lead, self.tail, hits, self.start, self.finish)
         if not self.audio.playing and self.view != "screen" and not self.before(self.at) and (self.at == self.begun or self.at < top): self.at = top; self.seek(top)
         self.begun = top
@@ -549,7 +551,7 @@ class Editor:
         """All that undo needs to come back to this point, and what gets saved:
         the text of words.txt, the text of every screens file by name, the Audio Sequences, and the cursor."""
         words, mine = lf.split(self.rows)
-        return {"words": words, "screens": {**self.others, self.name: mine}, "cur": list(self.cur), "audio": [list(s) for s in self.kept]}
+        return {"words": words, "screens": {**self.others, self.name: mine}, "cur": list(self.cur), "audio": [s[:2] for s in self.kept], "fades": [s[2:] for s in self.kept]}
 
     def restore(self, s):
         """Back to an earlier state. Screens files made since then keep their breaks; ones deleted since then stay deleted."""
@@ -564,7 +566,7 @@ class Editor:
         try: self.rows = lf.join(s["words"], mine)
         except lf.Drift: self.rows = lf.join(s["words"], lf.write_screens(*lf.relay(*lf.read_screens(mine), new)))     # from before a repair
         self.words_now = new
-        if "audio" in s: self.kept, self.seqs = ([list(x) for x in s["audio"]] for _ in range(2))        # the history may be from before there were any
+        if "audio" in s: self.kept, self.seqs = ([[*x, *f] for x, f in zip(s["audio"], s.get("fades") or [[0, 0]] * len(s["audio"]))] for _ in range(2))      # the history may be from before there were any, or fades
         self.cur = list(s["cur"])
         self.fix_cursor()
 
@@ -708,7 +710,7 @@ class Editor:
         Nothing happens when only looking."""
         if self.looking: return
         self.downbeat_follows()
-        if self.project.tracks() != self.kept:
+        if self.project.sequences() != self.kept:
             self.project.set_tracks(self.kept); self.counted = None, None       # the Pitch Pipe depends on what is quiet at the start
             if self.sequenced: self.listen(True)
         now = self.state()
@@ -1556,11 +1558,16 @@ class Editor:
 
     def listen(self, sequenced):
         """Have the player use the Audio Sequences as they are saved, or the original song. A track that is gone plays as the original."""
-        p = self.project; marks = [(c, None if name == pj.ORIGINAL else p.track_file(name)) for c, name in self.kept] or [(0, None)]
-        try: self.audio.use(marks if sequenced else None)
+        p = self.project; marks = [(c, None if name == pj.ORIGINAL else p.track_file(name)) for c, name, *_ in self.kept] or [(0, None)]; self.faded = self.fades()
+        try: self.audio.use(marks if sequenced else None, self.faded if sequenced else None)
         except OSError: self.message = "One of the audio tracks cannot be played."; return
         self.sequenced = sequenced; gone = p.lost_tracks()
         if sequenced and gone: self.message = f"{p.stem_name(gone[0])} is gone. You hear the original song there."
+
+    def fades(self):
+        """The fades for the sound player: ([(Fade-in, Fade-out) of each sequence], where the finished song starts, where it ends), in hundredths. None: there are none."""
+        self.timing()
+        return ([tuple(s[2:]) for s in pj.fitted(self.kept, self.start, self.finish)], self.start, self.finish) if any(any(s[2:]) for s in self.kept) else None
 
     def track_names(self):
         """What can be picked: every split, the music before the vocals, and the original song."""
@@ -1579,7 +1586,7 @@ class Editor:
     def markers(self):
         """What is in the left margin: {(row, piece): "S2►", or "S3-5►" for several}. The places are as in places()."""
         there = {}; begun = self.begun_at() if self.seqs else None
-        for i, (c, _) in enumerate(self.seqs): there.setdefault(tuple(self.points_at(c, begun)), []).append(i + 1)
+        for i, (c, *_) in enumerate(self.seqs): there.setdefault(tuple(self.points_at(c, begun)), []).append(i + 1)
         return {p: f"S{n[0]}{f'-{n[-1]}' if len(n) > 1 else ''}►" for p, n in there.items()}
 
     def seq_clock(self, i):
@@ -1587,23 +1594,23 @@ class Editor:
         c = self.seqs[i][0]; return lf.clock(c) if not i or c < self.start else self.clock(c)
 
     def seq_values(self):
-        """What the open sequence shows: (its name, its value)."""
-        i = self.seq; name = self.seqs[i][1]; track = self.project.stem_name(name) if name else pj.NONE
-        return [("Sequence", f"S{i + 1}"), ("Audio Track", track if not name or self.project.track_file(name) else f"{RED}{track} is gone"), ("Begins", self.seq_clock(i)),
-                ("Ends", self.seq_clock(i + 1) if i + 1 < len(self.seqs) else "end of song")]
+        """What the open sequence shows: (its name, its value, its number if it can be selected). A fade is shown as long as it can be, see pj.fitted()."""
+        self.timing(); i = self.seq; name = self.seqs[i][1]; fades = [f"{f / 100:.2f} s" if f else pj.NONE for f in pj.fitted(self.seqs, self.start, self.finish)[i][2:]]; track = self.project.stem_name(name) if name else pj.NONE
+        return [("Sequence", f"S{i + 1}", None), ("Audio Track", track if not name or self.project.track_file(name) else f"{RED}{track} is gone", 0), ("Begins", self.seq_clock(i), 1), ("Fade-in", fades[0], 2),
+                ("Fade-out", fades[1], 3), ("Ends", self.seq_clock(i + 1) if i + 1 < len(self.seqs) else "end of song", None)]
 
     def open_audio(self):
         """The key u: open the first sequence at the highlighted card, screen or line, or else make a new one there.
         It begins when that place does, or exactly where the music is if the cursor hasn't been moved since the song was paused. The very first one is at 0."""
         if self.audio.playing: self.pause()
-        self.fix_cursor(); begun = self.begun_at(); mine = [i for i, (c, _) in enumerate(self.seqs) if self.points_at(c, begun) == self.cur]
+        self.fix_cursor(); begun = self.begun_at(); mine = [i for i, (c, *_) in enumerate(self.seqs) if self.points_at(c, begun) == self.cur]
         at = max(0, next(t for p, t in begun if p == self.cur) if self.moved else self.at) if self.seqs else 0; self.exact = None if self.moved else self.at
         if not mine:
-            near = next((i for i, (c, _) in enumerate(self.seqs) if abs(c - at) < GAP), None)
+            near = next((i for i, (c, *_) in enumerate(self.seqs) if abs(c - at) < GAP), None)
             if near is not None: self.message = f"S{near + 1} already begins at {self.seq_clock(near)}. Play the song to where the new one should begin."; return
             if len(self.seqs) == MOST: self.message = f"There can be no more than {MOST} Audio Sequences."; return
             if at > self.audio.length - GAP: self.message = "That's the end of the song."; return
-            self.seqs = sorted([*self.seqs, [at, ""]]); mine = [self.seqs.index([at, ""])]
+            self.seqs = sorted([*self.seqs, [at, "", 0, 0]]); mine = [self.seqs.index([at, "", 0, 0])]
         self.seq, self.part, self.removing, self.message, self.before_seq = mine[0], 0, False, "", self.sequenced
         self.listen(True); self.cur = self.points_at(self.seqs[self.seq][0])
 
@@ -1620,7 +1627,7 @@ class Editor:
         if seqs: seqs[0][0] = 0                         # when the first is removed, the next takes its place
         if mine: self.seq = next(i for i, s in enumerate(seqs) if s is mine)
         self.seqs = seqs
-        if all(name for _, name in seqs) and seqs != self.kept:
+        if all(s[1] for s in seqs) and seqs != self.kept:
             self.undo = [*self.undo, self.state()][-HISTORY:]; self.redo = []; self.kept = [list(s) for s in seqs]; self.save()
         if mine: self.cur = self.points_at(mine[0])
 
@@ -1636,7 +1643,36 @@ class Editor:
             if not way: self.message = f"S{near + 1} already begins there."; return
             c = seqs[near][0] + way * GAP
         if not GAP <= c <= self.audio.length - GAP: self.message = "That's as far as it can go."; return
-        mine[0] = c; self.put_seqs(seqs, mine)
+        last = seqs[-1]; mine[0] = c; self.new_ends(seqs, last=last); self.put_seqs(seqs, mine)
+
+    def new_ends(self, seqs, first=None, last=None):
+        """Put them in order. One that is now the last, but wasn't, has no Fade-out any more: that went to the next one, and would now go to silence. The same for the first and its Fade-in."""
+        seqs.sort(key=lambda s: s[0])
+        if first and seqs and seqs[0] is not first: seqs[0][2] = 0
+        if last and seqs and seqs[-1] is not last: seqs[-1][3] = 0
+
+    def fade(self, length):
+        """The selected fade of the open sequence is this long now, in hundredths, or as long as it can be."""
+        self.timing(); seqs = [list(s) for s in self.seqs]; mine = seqs[self.seq]; mine[2:] = pj.fitted(seqs, self.start, self.finish)[self.seq][2:]      # what is shown is what changes
+        begins = mine[0] if self.seq else self.start; ends = seqs[self.seq + 1][0] if self.seq + 1 < len(seqs) else self.finish
+        most = max(0, ends - begins - mine[5 - self.part])        # the other fade needs its part
+        if length > most: self.message = "That's as long as it can be."
+        mine[self.part] = max(0, min(most, length)); self.put_seqs(seqs, mine)
+
+    def seq_from(self):
+        """What SPACE plays from just before: where the open sequence begins, or with its Fade-out selected, where that begins. Without one, that is where the sequence ends."""
+        if self.part != 3: return self.seqs[self.seq][0]
+        return (self.seqs[self.seq + 1][0] if self.seq + 1 < len(self.seqs) else self.finish) - self.fade_now()
+
+    def typed_fade(self, text):
+        """The length of the selected fade, as it was typed, in seconds. Nothing at all is no fade."""
+        text = text.strip()
+        if not re.fullmatch(r"(\d+\.?\d*|\.\d+)?", text): self.message = "Type a number of seconds like 0.5"
+        elif round(float(text or 0) * 100) != self.fade_now(): self.fade(round(float(text or 0) * 100))
+
+    def fade_now(self):
+        """How long the selected fade is, as it is shown, in hundredths."""
+        self.timing(); return pj.fitted(self.seqs, self.start, self.finish)[self.seq][self.part]
 
     def typed_begin(self, text):
         """When the open sequence begins, as it was typed: minutes:seconds in video time."""
@@ -1645,11 +1681,11 @@ class Editor:
         elif text.strip() != self.seq_clock(self.seq): self.begin(self.typed(m[1], m[2]))
 
     def seq_key(self, k, low):
-        """A key while an Audio Sequence is open. Up and Down pick a setting, Left and Right go to the sequence before or after this one, , . < > change the time. Enter picks or types it.
-        SPACE plays from just before it. DELETE removes it, after asking. ESC closes it: without a track, a new one is dropped, and one that was there is removed after asking. So do Left and Right."""
+        """A key while an Audio Sequence is open. Up and Down pick a setting, Left and Right go to the sequence before or after this one, , . < > change the time or a fade. Enter picks or types it.
+        SPACE plays from just before it, or before its Fade-out if that is selected. DELETE removes it, after asking. ESC closes it: without a track, a new one is dropped, and one that was there is removed after asking. So do Left and Right."""
         k = k.removeprefix("shift+"); new = len(self.seqs) > len(self.kept); empty = not self.seqs[self.seq][1]
         if self.removing:
-            if low == "y": seqs = [list(s) for i, s in enumerate(self.seqs) if i != self.seq]; self.put_seqs(seqs); self.close_seq()
+            if low == "y": seqs = [list(s) for s in self.seqs]; ends = seqs[0], seqs[-1]; del seqs[self.seq]; self.new_ends(seqs, *ends); self.put_seqs(seqs); self.close_seq()
             elif low in ("n", "\x1b"): self.removing = False
             return
         self.message = ""
@@ -1664,11 +1700,13 @@ class Editor:
             self.message = said
         elif k in (" ", "media play"):
             if self.audio.playing: self.at = self.now(); self.audio.pause()
-            else: self.seek(max(self.top(), self.seqs[self.seq][0] - 200)); self.audio.play()
-        elif k in ("up", "down"): self.part = int(k == "down")
+            else: self.seek(max(self.top(), self.seq_from() - 200)); self.audio.play()
+        elif k in ("up", "down"): self.part = max(0, min(3, self.part + (1 if k == "down" else -1)))
         elif low == "t": self.part = 1; self.message = TIMING if self.seq else "S1 always begins at 0:00.00."
         elif k in STEPS:
-            if self.part: way, fine = STEPS[k]; self.begin(self.seqs[self.seq][0] + way * (FINE if fine else NUDGE), way)
+            way, fine = STEPS[k]
+            if self.part > 1: self.fade(self.fade_now() + way * (FINE if fine else NUDGE))
+            elif self.part: self.begin(self.seqs[self.seq][0] + way * (FINE if fine else NUDGE), way)
             else: self.message = "Press t first, for when this sequence begins."
         elif k in ("left", "right"):
             to = self.seq + (1 if k == "right" else -1)
@@ -1681,6 +1719,7 @@ class Editor:
         elif k in ("?", "/"): self.help = True
         elif k == "\r":
             if not self.part: self.asked = "audio"
+            elif self.part > 1: self.ask(f"{('Fade-in', 'Fade-out')[self.part - 2]} (seconds)", f"{self.fade_now() / 100:.2f}" if self.fade_now() else "", self.typed_fade)
             elif self.seq: self.ask("Begins at (minutes:seconds)", self.seq_clock(self.seq), self.typed_begin)
             else: self.message = "S1 always begins at 0:00.00."
 
@@ -1898,7 +1937,7 @@ class Editor:
             """The settings of the Audio Sequence that is open, right above the card, screen or line that it points at."""
             if self.seq is None or [r, k] != self.cur: return
             if k == 0 or body and body[-1]: body.append("")
-            for j, (name, value) in enumerate(self.seq_values()): body.extend(ui.beside(f"      {BLUE}{INVERT if j == self.part + 1 else ''} {name:18}{OFF}  ", f"{BLUE}{value}{OFF}", 27, width))
+            for name, value, part in self.seq_values(): body.extend(ui.beside(f"      {BLUE}{INVERT if part == self.part else ''} {name:18}{OFF}  ", f"{BLUE}{value}{OFF}", 27, width))
             body.append("")
         point = self.shift_row() if self.shifting else None
         red_line = lambda r: [f"  {RED}{BOLD}{SHIFT_LINE}{OFF}"] * (r == point)       # Shift Everything: above the first thing that moves
@@ -2021,15 +2060,16 @@ class Editor:
         while body and not body[-1]: body.pop()
         marks = [SHIFT_LINE] * bool(self.shifting and not self.audio.playing) + [INVERT]         # Shift Everything: the red line counts for more than the cursor
         mark = next((j for m in marks for j, l in enumerate(body) if m in l), 0)
+        pointed = next((j for j, l in enumerate(body) if j > mark and l.startswith("\0")), mark) if self.seq is not None else mark       # what the open sequence points at, below its settings
         def margins(l):
             """One line as the rows it takes, with its marker in the margin."""
             marker, l = l[1:].split("\0", 1) if l.startswith("\0") else ("", l); first, *rest = ui.fold(l, width)
             return [f"{BLUE}{marker.rjust(margin)}{OFF}{first}" if marker else " " * margin * bool(first) + first, *(" " * margin + x for x in rest)]
         body = list(map(margins, body))
         # in a small window the cursor stays in view. An arrow says that there is more, also when that is another screen that the arrow keys go to
-        mark = sum(map(len, body[:mark])); body = [l for rows in body for l in rows]; long = len(body)
+        mark, pointed = (sum(map(len, body[:j])) for j in (mark, pointed)); body = [l for rows in body for l in rows]; long = len(body)
         above = t < self.start and self.lead and mark < room         # what the added silence is made of is above the first thing the cursor can go to: show it too
-        body, a = ui.cut(body, max(1, room), 0 if above else mark - room // 2)
+        body, a = ui.cut(body, max(1, room), 0 if above else max(mark - room // 2, min(mark - 1, pointed - room + 2)))       # + 2: an arrow may take the last row
         if a or on and not editing: out[-1] = ui.more(full, True)
         if a + len(body) < long or last < len(shown) - 1 and not editing: foot[0] = ui.more(full, False)
         return fit(out + body + [""] * (room - len(body)) + foot, full, height)
@@ -2054,8 +2094,8 @@ class Editor:
             name = f"S{self.seq + 1}"; next_one = f" S{self.seq + 2} then begins at 0:00.00, and becomes S1." * (not self.seq and len(self.seqs) > 1)
             if self.removing: return [f"{YELLOW}Remove {name}?{next_one}{OFF}", *keys(("y", "yes"), ("n", "no"))]
             return [self.message, *key_groups(width, ("Player", ("SPACE", "play/pause"), ("+ -", "speed")),
-                                              ("Sequence", *([("Enter", "pick track")] if not self.part else [("Enter", "type it"), (", .", "adjust timing"), ("< >", "fine adjust")] if self.seq else []),
-                                               *[("t", "timing")] * bool(self.seq and not self.part), *[("left/right", "previous/next")] * (len(self.seqs) > 1), ("DELETE", "remove"), ("ESC", "done"), about))]
+                                              ("Sequence", *([("Enter", "pick track")] if not self.part else [("Enter", "type it"), (", .", "adjust timing"), ("< >", "fine adjust")] if self.seq or self.part > 1 else []),
+                                               *[("t", "timing")] * bool(self.seq and self.part != 1), *[("left/right", "previous/next")] * (len(self.seqs) > 1), ("DELETE", "remove"), ("ESC", "done"), about))]
         if self.menu:
             return [f"{BOLD}Insert after this:{OFF}", *keys(("l", "line"), ("s", "screen"), ("c", "card (an Interlude)"), ("ESC", "nothing"))]
         if self.shifting:
@@ -2183,13 +2223,15 @@ class Audio:
         raw = subprocess.run(self.decoded(path, "s16le", *quieter), stdout=subprocess.PIPE, stdin=subprocess.DEVNULL, check=True).stdout
         return self.np.frombuffer(raw, dtype="int16").reshape(-1, 2)
 
-    def use(self, path):
+    def use(self, path, fades=None):
         """Play this file in the place of the song, such as its vocals. None: the song again. A list of (hundredths, file): each of them from that moment on.
+        fades: of the files in that list, see Editor.fades().
         It goes on at the same spot, with the same silence and count-in sounds. OSError if a file cannot be read, and then nothing changes."""
         from . import sounds
         marks = path if isinstance(path, list) else [(0, path)]
         for _, file in marks: self.load(file)
-        self.song = sounds.join([(c / 100, file) for c, file in marks], self.tracks.__getitem__, RATE) if len(marks) > 1 else self.tracks[marks[0][1]]
+        each, start, end = fades or ([(0, 0)] * len(marks), 0, None)
+        self.song = self.tracks[marks[0][1]] if len(marks) == 1 and not fades else sounds.join([(c / 100, file, a / 100, b / 100) for (c, file), (a, b) in zip(marks, each)], self.tracks.__getitem__, RATE, start / 100, end and end / 100)
         self.data, self.swap = self.mixed(*self.extra) if self.extra else (self.song, None)      # while it plays: it is as long as what it replaces
 
     def load(self, path):
@@ -2392,7 +2434,7 @@ class Quiet:
         """Nothing plays, so this note doesn't either."""
     def seek(self, c, earlier=False):
         """Nothing plays, so there is nowhere to go."""
-    def use(self, path):
+    def use(self, path, fades=None):
         """Nothing plays, so there is nothing to replace."""
 
 

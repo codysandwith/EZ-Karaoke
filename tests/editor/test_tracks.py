@@ -36,7 +36,7 @@ def test_without_sequences_it_says_so():
 def test_a_track_that_is_gone_or_broken():
     e = song(audio_switches=[{"from": 20, "track": "none/x.wav"}]); press(e, "\t"); assert e.sequenced and "none: x is gone. You hear the original song there." in look(e) and e.audio.track[1] == (2000, None)
     e = song()
-    def broken(path): raise OSError
+    def broken(*_): raise OSError
     e.audio.use = broken; press(e, "\t"); assert not e.sequenced and "cannot be played" in look(e)
 
 

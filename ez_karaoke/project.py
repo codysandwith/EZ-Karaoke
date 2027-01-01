@@ -370,13 +370,23 @@ def every_beat(folder, bpm):
     return [first + i * step for i in range(max(2, int((last - first) / step) + 2))]
 
 
+def fitted(seqs, start, end):
+    """Audio Sequences with their fades as long as they can be: both together no longer than the sequence, so that they never overlap. The Fade-in goes first.
+    seqs: see Project.sequences(). start, end: of the finished song, in hundredths in the song."""
+    out = []
+    for i, (c, name, fade_in, fade_out) in enumerate(seqs):
+        long = max(0, (seqs[i + 1][0] if i + 1 < len(seqs) else end) - (c if i else start)); fade_in = min(fade_in, long)
+        out.append([c, name, fade_in, min(fade_out, long - fade_in)])
+    return out
+
+
 class Project:
     """A project: a folder with a project.yml in it. project['title'] reads one of its settings, and set() changes them."""
     FILE = "project.yml"
     MARKS = {"ez_karaoke", "karaoke2"}                  # what makes it one of ours; the second is the name from before
     HEAD = "# An EZ Karaoke project. Change these in the app, or here while it's closed.\n"
     NEW = {"ez_karaoke": SCHEMA, "title": "", "artist": "", "writers": "", "label": "", "album": "", "released": "", "disc_id": "", "song": "", "raw_lyric_file": "", "split_vocals": "",
-           "karaoke_audio": "", "audio_switches": [], "make": "both", "file_name": "", "font_size": {"mp4": "automatic", "mp3g": "automatic"}, "screens": {},
+           "karaoke_audio": "", "karaoke_fade_in": 0, "karaoke_fade_out": 0, "audio_switches": [], "make": "both", "file_name": "", "font_size": {"mp4": "automatic", "mp3g": "automatic"}, "screens": {},
            "full_song_shift": 0, "downbeat": None, "bpm": None, "colors": {}}
 
     def __init__(self, folder):
@@ -506,9 +516,16 @@ class Project:
         None at all: no audio was set, and the finished files get the original song."""
         return [[0, self["karaoke_audio"]], *([round(s["from"] * 100), s["track"]] for s in self["audio_switches"])] if self["karaoke_audio"] else []
 
+    def sequences(self):
+        """The same with their fades: [[when it starts, the name of the track, its Fade-in, its Fade-out]], in hundredths. 0 is no fade. See fitted()."""
+        fades = [(self["karaoke_fade_in"], self["karaoke_fade_out"]), *((s.get("fade_in"), s.get("fade_out")) for s in self["audio_switches"])]
+        return [[*mark, *(round(f * 100) if type(f) in (int, float) and f > 0 else 0 for f in both)] for mark, both in zip(self.tracks(), fades)]
+
     def set_tracks(self, marks):
-        """The other way around."""
-        self.set(karaoke_audio=marks[0][1] if marks else "", audio_switches=[{"from": c / 100, "track": name} for c, name in marks[1:]])
+        """The other way around, from either of them."""
+        fades = [{k: f / 100 for k, f in zip(("fade_in", "fade_out"), m[2:]) if f} for m in marks]; first = fades[0] if marks else {}
+        self.set(karaoke_audio=marks[0][1] if marks else "", karaoke_fade_in=first.get("fade_in", 0), karaoke_fade_out=first.get("fade_out", 0),
+                 audio_switches=[{"from": m[0] / 100, "track": m[1], **f} for m, f in zip(marks[1:], fades[1:])])
 
     def track_at(self, c):
         """The name of the track that plays at this moment, in hundredths."""

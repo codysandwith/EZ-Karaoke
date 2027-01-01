@@ -88,7 +88,7 @@ class Fake:
     def extras(s, *what): s.extra = what
     def ended(s): return False
     track = None
-    def use(s, path): s.track = path
+    def use(s, path, fades=None): s.track, s.fades = path, fades
 
 def new(): return Path(tempfile.mkdtemp(dir=ROOM))
 def put(folder, text):                                  # a whole song as one text -> words.txt and the screens file

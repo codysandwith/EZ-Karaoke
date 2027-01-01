@@ -11,6 +11,8 @@ ABC = "aa@0:05.00\nbb@0:10.00\ncc@0:20.00\n\ndd@0:30.00\n"
 UNSET = "Audio not set - press 'u'"
 plain = lambda e, *size: re.sub(r"\x1b\[[\d;]+m", "", "\n".join(e.draw(*size or (100, 60))))
 saved = lambda e: pj.Project(e.project.folder).tracks()
+bare = lambda seqs: [s[:2] for s in seqs]                # without their fades
+fades = lambda e: [s[2:] for s in pj.Project(e.project.folder).sequences()]
 
 
 def song(text=SONG, *marks, app=APP, **more):
@@ -37,15 +39,15 @@ def test_nothing_is_set_to_begin_with():
 
 
 def test_the_first_one_begins_at_the_start():
-    e = song(); at(e, 3000); assert e.seq == 0 and e.seqs == [[0, ""]] and saved(e) == []
-    assert re.search(r"S1►.*\n", plain(e)) and re.search(r"Sequence +S1\n +Audio Track +<None>\n +Begins +0:00\.00\n +Ends +end of song\n", plain(e)), plain(e)
+    e = song(); at(e, 3000); assert e.seq == 0 and bare(e.seqs) == [[0, ""]] and saved(e) == []
+    assert re.search(r"S1►.*\n", plain(e)) and re.search(r"Sequence +S1\n +Audio Track +<None>\n +Begins +0:00\.00\n +Fade-in +<None>\n +Fade-out +<None>\n +Ends +end of song\n", plain(e)), plain(e)
     press(e, "t", "."); assert "S1 always begins at 0:00.00." in e.message and e.seqs[0][0] == 0
     press(e, "up", CR); assert e.asked == "audio"; e.asked = None; e.picked_track(ANVUEW); assert saved(e) == [[0, ANVUEW]] and UNSET not in look(e)
     press(e, ESC); assert e.seq is None and saved(e) == [[0, ANVUEW]] and "S1►" in plain(e)
 
 
 def test_leaving_without_a_track_is_no_sequence():
-    e = song(); at(e, 1500); press(e, ESC); assert e.seq is None and not e.removing and e.seqs == [] == saved(e) and UNSET in look(e) and not e.undo
+    e = song(); at(e, 1500); press(e, ESC); assert e.seq is None and not e.removing and bare(e.seqs) == [] == saved(e) and UNSET in look(e) and not e.undo
     e = song(SONG, (0, ANVUEW)); at(e, 1500); press(e, "del"); assert e.seq is None and saved(e) == [[0, ANVUEW]]
 
 
@@ -56,26 +58,26 @@ def test_the_title_card_may_be_later():
 # ---- u
 def test_u_opens_the_one_that_is_there():
     e = song(ABC, (0, ANVUEW), (600, DEUX), (700, ANVUEW)); on(e, "aa"); press(e, "u"); assert e.seq == 1 and len(e.seqs) == 3        # the first of the two
-    press(e, ESC); on(e, "bb"); e.at = 1500; press(e, "u"); assert e.seqs[e.seq] == [1000, ""] and e.seq == 3
+    press(e, ESC); on(e, "bb"); e.at = 1500; press(e, "u"); assert e.seqs[e.seq][:2] == [1000, ""] and e.seq == 3
 
 
 def test_a_new_one_begins_at_what_is_highlighted():
     """Once the cursor has been moved, the music no longer counts: a line begins at its first word, a screen when it appears, a card at its own start."""
     e = song(SONG, (0, ANVUEW)); card = next(r for r, x in enumerate(e.rows) if x[0] == "interlude" and x[2] > 1500)
     for place, begins in (([card, 0], e.rows[card][2]), ([next(r for r, x in enumerate(e.rows) if x[0] == "line" and e.pieces(r)[0][0] == "six"), -1], e.appears(1)), ([on(e, "four").cur[0], 0], 1200)):
-        pause_at(e, 4050); e.cur, e.moved = place, True; press(e, "u"); assert e.seqs[e.seq] == [begins, ""] and e.cur == place, (place, e.seqs); press(e, ESC)
+        pause_at(e, 4050); e.cur, e.moved = place, True; press(e, "u"); assert e.seqs[e.seq][:2] == [begins, ""] and e.cur == place, (place, e.seqs); press(e, ESC)
     pause_at(e, 4050); press(e, "up", "u"); assert e.seqs[e.seq][0] != 4050
 
 
 def test_the_exact_spot_after_a_pause():
     """Also when a new one was dropped again. Not after moving, or after playing something else meanwhile."""
     e = song(ABC, (0, ANVUEW))
-    for _ in range(2): pause_at(e, 2345) if not e.at else None; press(e, "u"); assert e.seqs[e.seq] == [2345, ""]; press(e, ESC)
+    for _ in range(2): pause_at(e, 2345) if not e.at else None; press(e, "u"); assert e.seqs[e.seq][:2] == [2345, ""]; press(e, ESC)
     press(e, "down", "u"); assert e.seqs[e.seq][0] == e.appears(1); press(e, ESC, "u"); assert e.seqs[e.seq][0] == e.appears(1)
 
 
 def test_u_while_it_plays():
-    e = song(ABC, (0, ANVUEW)); e.audio.playing, e.audio.t = True, 2345; press(e, "u"); assert not e.audio.playing and e.seqs[e.seq] == [2345, ""]
+    e = song(ABC, (0, ANVUEW)); e.audio.playing, e.audio.t = True, 2345; press(e, "u"); assert not e.audio.playing and e.seqs[e.seq][:2] == [2345, ""]
 
 
 def test_not_on_top_of_another():
@@ -93,7 +95,7 @@ def test_the_example():
     def around(): p = lines(); i = next(i for i, l in enumerate(p) if "S2►" in l); return p[i], p[i - 1]
     assert around()[0].split() == ["S2►", "aa", "\\"] and "Ends" in around()[1]
     press(e, "t", CR); press(e, *["\b"] * 9, *"0:15", CR); assert around()[0].split() == ["S2►", "bb", "\\"] and "Ends" in around()[1] and saved(e)[1] == [1500, DEUX]
-    p = lines(); assert any(l.split()[:1] == ["aa"] for l in p[:p.index(around()[0]) - 4]) and sum("Audio Track" in l for l in p) == 1
+    p = lines(); assert any(l.split()[:1] == ["aa"] for l in p[:p.index(around()[0]) - 6]) and sum("Audio Track" in l for l in p) == 1
 
 
 def test_several_at_one_line_and_the_margin():
@@ -106,13 +108,13 @@ def test_several_at_one_line_and_the_margin():
 def test_a_screen_is_pointed_at():
     """Screen 2 comes up at 29 s and is sung from 30 s. What begins in between points at the screen, and opens above it, with the screen before it still in view."""
     e = song(ABC, (0, ANVUEW), (2899, DEUX)); assert e.appears(1) == 2900 and re.search(r"S2► +cc", plain(e)), plain(e)
-    on(e, "cc"); press(e, "u", "t"); e.begin(2900); opened = r" cc\n[^►]*\n\n +Sequence +S2\n.*\n.*\n +Ends +end of song\n\nS2►  --- screen 2 \[0:29\.00\]"
+    on(e, "cc"); press(e, "u", "t"); e.begin(2900); opened = r" cc\n[^►]*\n\n +Sequence +S2\n.*\n.*\n.*\n +Fade-out +<None>\n +Ends +end of song\n\nS2►  --- screen 2 \[0:29\.00\]"
     for c in (2900, 2999): e.begin(c); assert re.search(opened, plain(e)), plain(e)
     assert "--- screen 2" in plain(e, 80, 16) and "Begins" in plain(e, 80, 16)          # also in a small window
     e.begin(3000); assert re.search(r"Ends +end of song\n\nS2► +dd", plain(e)), plain(e)
     e.begin(2950); press(e, ESC); assert e.cur == [e.points_at(2950)[0], -1] and re.search(r"S2►  --- screen 2", plain(e)), plain(e)
     press(e, "u"); assert e.seq == 1 and len(e.seqs) == 2; press(e, ESC)                   # u on the screen's own line opens it
-    on(e, "dd"); press(e, "u"); assert e.seqs[e.seq] == [3000, ""]             # and on its first line it does not
+    on(e, "dd"); press(e, "u"); assert e.seqs[e.seq][:2] == [3000, ""]             # and on its first line it does not
 
 
 def test_a_card_is_pointed_at():
@@ -144,9 +146,9 @@ def test_left_and_right_go_through_all_of_them():
 
 
 def test_left_and_right_from_one_without_a_track():
-    e = song(ABC, (0, ANVUEW), (1500, DEUX)); at(e, 700); assert e.seq == 1; press(e, "right"); assert e.seqs == saved(e) == [[0, ANVUEW], [1500, DEUX]] and e.seq == 1
+    e = song(ABC, (0, ANVUEW), (1500, DEUX)); at(e, 700); assert e.seq == 1; press(e, "right"); assert bare(e.seqs) == saved(e) == [[0, ANVUEW], [1500, DEUX]] and e.seq == 1
     press(e, ESC); at(e, 700); press(e, "left"); assert e.seq == 0 and len(e.seqs) == 2
-    press(e, "right"); e.picked_track(""); press(e, "left"); assert e.removing and e.seq == 1; press(e, "n"); assert e.seqs[1] == [1500, ""]
+    press(e, "right"); e.picked_track(""); press(e, "left"); assert e.removing and e.seq == 1; press(e, "n"); assert e.seqs[1][:2] == [1500, ""]
 
 
 def test_its_help():
@@ -158,7 +160,7 @@ def test_its_help():
 def test_it_can_go_past_others():
     e = song(ABC, (0, ANVUEW), (1000, DEUX), (2000, ANVUEW)); on(e, "bb"); press(e, "u", "t", CR); press(e, *["\b"] * 9, *"25", CR)
     assert e.seq == 2 and saved(e) == [[0, ANVUEW], [2000, ANVUEW], [2500, DEUX]] and re.search(r"Sequence +S3\n", plain(e))
-    e.begin(2012); press(e, "<", "<", "<"); assert e.seqs[e.seq] == [1990, DEUX] and e.seq == 1       # it jumps over the one at 20 s
+    e.begin(2012); press(e, "<", "<", "<"); assert e.seqs[e.seq][:2] == [1990, DEUX] and e.seq == 1       # it jumps over the one at 20 s
     press(e, CR); press(e, *["\b"] * 9, *"0:20.02", CR); assert "S3 already begins there." in e.message and e.seqs[1][0] == 1990
     e.begin(GAP := editor.GAP); press(e, "<"); assert e.seqs[1][0] == GAP and "as far as" in e.message; e.begin(99999); assert e.seqs[1][0] == GAP
     press(e, CR, "x", CR); assert "Type a time like" in e.message
@@ -180,7 +182,7 @@ def test_sound():
 # ---- removing and undoing
 def test_removing():
     e = song(ABC, (0, ANVUEW), (1500, DEUX)); on(e, "bb"); press(e, "u", "del"); assert "Remove S2?" in look(e); press(e, "n"); assert e.seq == 1 and not e.removing
-    press(e, "del", "y"); assert e.seq is None and saved(e) == [[0, ANVUEW]]; press(e, UNDO); assert saved(e) == [[0, ANVUEW], [1500, DEUX]] == e.seqs; press(e, REDO); assert saved(e) == [[0, ANVUEW]]
+    press(e, "del", "y"); assert e.seq is None and saved(e) == [[0, ANVUEW]]; press(e, UNDO); assert saved(e) == [[0, ANVUEW], [1500, DEUX]] == bare(e.seqs); press(e, REDO); assert saved(e) == [[0, ANVUEW]]
 
 
 def test_none_for_one_that_was_there():
@@ -215,8 +217,8 @@ def test_a_track_that_is_gone():
 
 
 def test_what_is_written_wrong_is_left_out():
-    e = song(karaoke_audio=ANVUEW, audio_switches=[{"from": 30, "track": DEUX}, {"from": "x", "track": DEUX}, "no", {"from": 20.5, "track": ANVUEW}, {"from": 5}]); assert e.kept == [[0, ANVUEW], [2050, ANVUEW], [3000, DEUX]]
-    assert song(audio_switches=[{"from": 30, "track": DEUX}]).kept == [[0, DEUX]] and song(karaoke_audio=DEUX, audio_switches="no").kept == [[0, DEUX]]
+    e = song(karaoke_audio=ANVUEW, audio_switches=[{"from": 30, "track": DEUX}, {"from": "x", "track": DEUX}, "no", {"from": 20.5, "track": ANVUEW}, {"from": 5}]); assert bare(e.kept) == [[0, ANVUEW], [2050, ANVUEW], [3000, DEUX]]
+    assert song(audio_switches=[{"from": 30, "track": DEUX}]).kept == [[0, DEUX, 0, 0]] and song(karaoke_audio=DEUX, audio_switches="no").kept == [[0, DEUX, 0, 0]]
     e = song(ABC, (0, DEUX), (1500, ANVUEW)); assert setting(e.project.folder, "audio_switches") == [{"from": 15.0, "track": ANVUEW}]
 
 
@@ -229,3 +231,50 @@ def test_the_pitch_pipe_knows_what_is_quiet_across_a_switch():
     def quiet(*marks): e.project.set_tracks([[0, ANVUEW], *([round(a * 100), n] for a, n in marks)]); return round(build.quiet(e.project, e.rows), 1)
     e.rows[0] = ("interlude", "Hi", 0, {**e.rows[0][3], "pitch": 56, "kind": "title"})
     assert quiet() == 1 and quiet((.5, DEUX)) == pitch.ROOM and quiet((.5, DEUX), (1.5, ANVUEW)) == 1.5
+
+
+# ---- fades
+def test_fades_are_off_until_they_are_set():
+    e = song(ABC, (0, ANVUEW), (1500, DEUX), (2500, ANVUEW)); on(e, "bb"); press(e, "u"); assert re.search(r"Begins +0:15\.00\n +Fade-in +<None>\n +Fade-out +<None>\n +Ends +0:25\.00\n", plain(e)), plain(e)
+    assert e.audio.fades is None and setting(e.project.folder, "audio_switches") == [{"from": 15.0, "track": DEUX}, {"from": 25.0, "track": ANVUEW}]
+    seen = [lit(e).strip()]
+    for k in ("down", "down", "down", "down", "up", "up", "up", "up"): press(e, k); seen.append(lit(e).strip())
+    assert seen == ["Audio Track", "Begins", "Fade-in", "Fade-out", "Fade-out", "Fade-in", "Begins", "Audio Track", "Audio Track"]
+
+
+def test_setting_a_fade():
+    """Typed, or step by step. 0 or nothing is none. Saved at once, heard at once, and one undo takes it back."""
+    e = song(ABC, (0, ANVUEW), (1500, DEUX), (2500, ANVUEW)); on(e, "bb"); press(e, "u", "down", "down", CR); assert "Fade-in (seconds)" in look(e); press(e, *".5", CR)
+    assert fades(e) == [[0, 0], [50, 0], [0, 0]] and re.search(r"Fade-in +0\.50 s\n", plain(e)) and e.audio.fades == ([(0, 0), (50, 0), (0, 0)], e.start, e.finish)
+    press(e, ".", ">"); assert fades(e)[1] == [56, 0]; press(e, "down", ",", "."); assert fades(e)[1] == [56, 5]; press(e, ",", ","); assert fades(e)[1] == [56, 0] and re.search(r"Fade-out +<None>", plain(e))
+    press(e, UNDO); assert fades(e)[1] == [56, 5] and e.seq == 1; press(e, REDO); assert fades(e)[1] == [56, 0]
+    press(e, "up", CR); assert e.prompt[1] == "0.56"; press(e, CR); assert fades(e)[1] == [56, 0]; press(e, CR, "x", CR); assert "Type a number of seconds" in e.message
+    press(e, CR, *["\b"] * 5, CR); assert fades(e)[1] == [0, 0] and e.audio.fades is None
+    assert e.seqs[1][0] == 1500 and bare(e.seqs) == saved(e)
+
+
+def test_both_fades_fit_in_the_sequence():
+    e = song(ABC, (0, ANVUEW), (1500, DEUX), (1700, ANVUEW)); on(e, "bb"); press(e, "u", "down", "down"); e.fade(150); press(e, "down"); e.fade(100); assert fades(e)[1] == [150, 50] and "as long as it can be" in e.message
+    e.begin(1600); assert fades(e)[1] == [150, 50] and re.search(r"Fade-in +1\.00 s\n +Fade-out +<None>", plain(e)) and e.audio.fades[0][1] == (100, 0); e.begin(1500); assert e.audio.fades[0][1] == (150, 50)       # it comes back
+
+
+def test_space_plays_from_before_the_selected_fade():
+    e = song(ABC, (0, ANVUEW), (1500, DEUX), (2500, ANVUEW)); on(e, "bb"); press(e, "u")
+    def at(): press(e, " "); t = e.audio.t; press(e, " "); assert not e.audio.playing; return t
+    assert at() == 1300; press(e, "down", "down"); assert at() == 1300; press(e, "down"); assert at() == 2300; e.fade(50); assert at() == 2250
+    press(e, "right"); assert e.part == 3 and at() == e.finish - 200
+
+
+def test_the_first_and_the_last_fade_with_the_finished_song():
+    """From where it starts until where it ends, also when that changes. A neighbor that takes their place doesn't get a fade from or to silence."""
+    e = song(ABC, (0, ANVUEW), (1500, DEUX), (2500, ANVUEW)); e.cur = e.points_at(0); press(e, "u", "down", "down"); e.fade(100); assert fades(e)[0] == [100, 0]
+    press(e, "right", "right", "down"); e.fade(200); assert e.seq == 2 and fades(e)[2] == [0, 200] and e.audio.fades[1:] == (e.start, e.finish); was = e.audio.fades
+    e.faded = None; e.with_sound(); assert e.audio.fades == was == e.faded           # the sound player is told again when they aren't what it has
+    press(e, "left"); e.part = 2; e.fade(30); press(e, "down"); e.fade(40); assert fades(e)[1] == [30, 40]
+    press(e, "right", "del", "y"); assert fades(e) == [[100, 0], [30, 0]]; press(e, UNDO); assert fades(e) == [[100, 0], [30, 40], [0, 200]]
+    e.cur = e.points_at(0); press(e, "u", "del", "y"); assert fades(e) == [[0, 40], [0, 200]] and saved(e)[0] == [0, DEUX]
+
+
+def test_the_history_from_before_there_were_fades():
+    e = song(ABC, (0, ANVUEW), (1500, DEUX)); on(e, "bb"); press(e, "u", "down", "down"); e.fade(50); old = {k: v for k, v in e.undo[-1].items() if k != "fades"}; e.undo = [old]; press(e, UNDO)
+    assert saved(e) == [[0, ANVUEW], [1500, DEUX]] and fades(e) == [[0, 0], [0, 0]] and all(len(x) == 2 for x in old["audio"])
