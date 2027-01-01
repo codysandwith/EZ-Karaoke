@@ -38,7 +38,7 @@ HELP = [
     ("+ -", "play faster / slower, 25% to 100%. Only here, never in the finished files"),
     ("TAB", "switch between the original song and your Audio Sequences"),
     ("s", "Shift Everything: move it and all that comes after it"),
-    ("u", "Audio Sequences: choose which audio track plays from here on. Opens the one at this card or line, or starts a new one where the music is"),
+    ("u", "Audio Sequences: choose which audio track plays from here on. Opens the one at this card, screen or line, or starts a new one where the music is"),
     ("CTRL+Z CTRL+Y", "undo / redo"), ("ESC", "one step back; everything is already saved"),
     ("", "A CARD, after Enter"),
     ("up down", "pick a setting"), ("left right", "change it"), ("Enter", "type it, or pick from a list"), ("t", "its time: , . to adjust, < > for fine adjustment"), ("p", "on a graphic: see it with the words on it, in your image viewer"),
@@ -1565,16 +1565,21 @@ class Editor:
         """What can be picked: every split, the music before the vocals, and the original song."""
         return [*sorted(self.project.stems(), key=lambda n: "(vocals)" in n.lower()), pj.ORIGINAL]
 
-    def points_at(self, c):
-        """The row that a sequence is shown at: the last card or line that starts at or before it."""
-        rows = [r for r, x in enumerate(self.rows) if x[0] in ("line", "interlude")]
-        return next((r for r in reversed(rows) if self.when([r, 0]) <= c), rows[0])
+    def begun_at(self):
+        """When each card, screen and line starts, in the order they are in: [(its place, the time)]. See places()."""
+        up = {s[0]: t for s, t in zip(lf.screens(self.rows)[0], self.timing()[1])}
+        return [(p, up[p[0]] if p[1] == -1 else self.when(p)) for p in self.places()]
+
+    def points_at(self, c, begun=None):
+        """The place that a sequence is shown at: the last card, screen or line that starts at or before it. begun: begun_at(), to work that out only once."""
+        begun = begun or self.begun_at()
+        return list(next((p for p, t in reversed(begun) if t <= c), begun[0][0]))
 
     def markers(self):
-        """What is in the left margin: {row: "S2►", or "S3-5►" for several}."""
-        there = {}
-        for i, (c, _) in enumerate(self.seqs): there.setdefault(self.points_at(c), []).append(i + 1)
-        return {r: f"S{n[0]}{f'-{n[-1]}' if len(n) > 1 else ''}►" for r, n in there.items()}
+        """What is in the left margin: {(row, piece): "S2►", or "S3-5►" for several}. The places are as in places()."""
+        there = {}; begun = self.begun_at() if self.seqs else None
+        for i, (c, _) in enumerate(self.seqs): there.setdefault(tuple(self.points_at(c, begun)), []).append(i + 1)
+        return {p: f"S{n[0]}{f'-{n[-1]}' if len(n) > 1 else ''}►" for p, n in there.items()}
 
     def seq_clock(self, i):
         """When sequence i begins, as it is shown. The first is always at the very start."""
@@ -1587,9 +1592,9 @@ class Editor:
                 ("Ends", self.seq_clock(i + 1) if i + 1 < len(self.seqs) else "end of song")]
 
     def open_audio(self):
-        """The key u: open the first sequence at the highlighted card or line, or else make a new one where the music is. The very first one is at 0."""
+        """The key u: open the first sequence at the highlighted card, screen or line, or else make a new one where the music is. The very first one is at 0."""
         if self.audio.playing: self.pause()
-        self.fix_cursor(); mine = [i for i, (c, _) in enumerate(self.seqs) if self.points_at(c) == self.cur[0]] if self.cur[1] != -1 else []; at = max(0, self.at) if self.seqs else 0
+        self.fix_cursor(); begun = self.begun_at(); mine = [i for i, (c, _) in enumerate(self.seqs) if self.points_at(c, begun) == self.cur]; at = max(0, self.at) if self.seqs else 0
         if not mine:
             near = next((i for i, (c, _) in enumerate(self.seqs) if abs(c - at) < GAP), None)
             if near is not None: self.message = f"S{near + 1} already begins at {self.seq_clock(near)}. Play the song to where the new one should begin."; return
@@ -1597,7 +1602,7 @@ class Editor:
             if at > self.audio.length - GAP: self.message = "That's the end of the song."; return
             self.seqs = sorted([*self.seqs, [at, ""]]); mine = [self.seqs.index([at, ""])]
         self.seq, self.part, self.removing, self.message, self.before_seq = mine[0], 0, False, "", self.sequenced
-        self.listen(True); self.cur = [self.points_at(self.seqs[self.seq][0]), 0]
+        self.listen(True); self.cur = self.points_at(self.seqs[self.seq][0])
 
     def close_seq(self):
         """Back to the whole song. One that never got a track is gone again."""
@@ -1613,7 +1618,7 @@ class Editor:
         self.seqs = seqs
         if all(name for _, name in seqs) and seqs != self.kept:
             self.undo = [*self.undo, self.state()][-HISTORY:]; self.redo = []; self.kept = [list(s) for s in seqs]; self.save()
-        if mine: self.cur = [self.points_at(mine[0]), 0]
+        if mine: self.cur = self.points_at(mine[0])
 
     def picked_track(self, name):
         """A track for the open sequence. "": none."""
@@ -1651,7 +1656,7 @@ class Editor:
         elif k in ("\x1a", "\x19"):
             many = len(self.seqs); self.step(k == "\x1a"); said = self.message
             if len(self.seqs) != many: self.close_seq()
-            else: self.cur = [self.points_at(self.seqs[self.seq][0]), 0]
+            else: self.cur = self.points_at(self.seqs[self.seq][0])
             self.message = said
         elif k in (" ", "media play"):
             if self.audio.playing: self.at = self.now(); self.audio.pause()
@@ -1668,7 +1673,7 @@ class Editor:
             else:
                 if self.audio.playing: self.at = self.now(); self.audio.pause()
                 if empty: self.seqs = [list(s) for s in self.kept]; to -= k == "right"      # a new one without a track is dropped, and those after it move up
-                self.seq = to; self.cur = [self.points_at(self.seqs[to][0]), 0]
+                self.seq = to; self.cur = self.points_at(self.seqs[to][0])
         elif k in ("?", "/"): self.help = True
         elif k == "\r":
             if not self.part: self.asked = "audio"
@@ -1884,11 +1889,11 @@ class Editor:
             if a: out[-1] = ui.more(width, True)
             return fit([*out, *shown, *[ui.more(width, False)] * (a + room < len(lines))], width, height)
         markers = self.markers(); full, margin = width, max(map(len, markers.values()), default=0); width -= margin       # everything below the title moves over for the markers
-        tag = lambda r: f"\0{markers[r]}\0" if r in markers else ""        # goes in front of the row that a marker points at
-        def sequence(r):
-            """The settings of the Audio Sequence that is open, right above the card or line that it points at."""
-            if self.seq is None or r != self.cur[0]: return
-            body.append("")
+        tag = lambda r, k=0: f"\0{markers[r, k]}\0" if (r, k) in markers else ""        # goes in front of the place that a marker points at. k: -1 for a screen
+        def sequence(r, k=0):
+            """The settings of the Audio Sequence that is open, right above the card, screen or line that it points at."""
+            if self.seq is None or [r, k] != self.cur: return
+            if k == 0 or body and body[-1]: body.append("")
             for j, (name, value) in enumerate(self.seq_values()): body.extend(ui.beside(f"      {BLUE}{INVERT if j == self.part + 1 else ''} {name:18}{OFF}  ", f"{BLUE}{value}{OFF}", 27, width))
             body.append("")
         point = self.shift_row() if self.shifting else None
@@ -1898,6 +1903,8 @@ class Editor:
         on = next((n for n, s in enumerate(shown) if cur[0] in s), None)
         if on is None:                                  # the cursor is on an interlude
             on = max((n for n, s in enumerate(shown) if s[0] < cur[0]), default=0)
+        ahead = on if self.seq is not None and on and cur[1] == -1 else None        # an open sequence points at this screen: the one before it is shown, too
+        if ahead: on -= 1
         while self.audio.playing and not editing and self.seq is None and on + 1 < len(shown) and t > self.appears(on + 1):
             on += 1                                     # the next screen appears early, as in the video
         if self.seq is not None: lit = None
@@ -1990,10 +1997,10 @@ class Editor:
             gone = gone if len(gone) < 50 else "..." + gone[-47:]
             # drawn() knows a screen as (its number,) and a card as its row; nothing known about it means nothing wrong
             wrong = [w for w in (self.crowded((n,)), self.cut_off(n), drawn.get((n,), (0, ""))[1]) if w]
-            body.extend(red_line(shown[n][0]))
+            body.extend(red_line(shown[n][0])); sequence(shown[n][0], -1)
             # the name is yellow, except on a line that is all red or highlighted
             text = f"{INVERT * here + RED * bool(wrong)}--- {called}{rest}{OFF}" if wrong or here else f"{DIM}--- {OFF}{YELLOW}{called}{OFF}{DIM}{rest}{OFF}"
-            body.append(f"  {text}" + (f"  {RED}cuts off: {gone}{OFF}" if gone else "")
+            body.append(f"{tag(shown[n][0], -1)}  {text}" + (f"  {RED}cuts off: {gone}{OFF}" if gone else "")
                         + (f"  {RED}too small to read{OFF}" if "small" in unfit else "") + (f"  {RED}too big to fit{OFF}" if "big" in unfit else ""))
             if editing and n == on:
                 body.append("")
@@ -2005,7 +2012,7 @@ class Editor:
         foot = ["", *(l for row in self.foot(full) for l in ui.fold(row, full, 0))]
         room = height - len(out) - len(foot); last = on
         for n in range(on + 1, min(on + 2, len(shown)) if editing else len(shown)):       # as much of what comes next as fits; just one when editing
-            if len(body) + len(shown[n]) + 1 > room: break
+            if len(body) + len(shown[n]) + 1 > room and n != ahead: break
             header(n); screen(n, True); body.append(""); last = n
         while body and not body[-1]: body.pop()
         marks = [SHIFT_LINE] * bool(self.shifting and not self.audio.playing) + [INVERT]         # Shift Everything: the red line counts for more than the cursor
