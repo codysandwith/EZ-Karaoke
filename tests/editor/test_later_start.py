@@ -180,3 +180,14 @@ def test_setting_where_the_song_ends():
     press(e, ","); assert e.finish == 3250; press(e, CR, *["\b"] * 9, CR); assert e.finish == 6000 and "It ends at the end of the song file. The song plays to its end again." in e.message
     press(e, "\x1b", "\x1a"); assert e.finish == 3250
     press(e, "0", *["right"] * 9); assert e.at == e.finish + e.tail - 1
+
+
+def test_what_is_before_the_song_stays_at_its_start():
+    """The added silence and the part that is left out are shown above the first screen only, not above another one that Down goes to while the music is still there."""
+    e = late(TIGHT + "\nnine@0:50.00\n", FIVE); assert e.lead and e.at == e.top() and "s of silence ~~" in look(e)
+    for earlier in (False, True):
+        if earlier: e = late(LATE + "\nnine@0:50.00\n"); press(e, "left"); assert e.before(e.at) and "Not in the finished song" in look(e), look(e)
+        seen = []
+        for _ in range(12): press(e, "down"); seen.append((e.screen_of(e.cur[0]), "s of silence ~~" in look(e) or "Not in the finished song" in look(e)))
+        assert {n for n, _ in seen} >= {1, 2} and all(shown == (n == 0) for n, shown in seen if n is not None), seen
+        press(e, *["up"] * 12); assert "s of silence ~~" in look(e) or "Not in the finished song" in look(e)
