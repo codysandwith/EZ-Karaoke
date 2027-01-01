@@ -2019,8 +2019,9 @@ class Editor:
             body.append("")
         misfits = self.misfits()
         if on == len(shown) - 1 and t >= self.finish and self.tail: body.append(f"  {DIM}~ {self.tail / 100:.1f} s of silence, added so the Outro Card stays up long enough ~{OFF}")
-        if self.before(t): body.insert(0, f"  {DIM}~ Not in the finished song, which starts at {self.clock(self.start)} with the Title Card ~{OFF}")
-        elif t < self.start and self.lead:
+        # these two are about the start of the song: only above its first screen, and not above another one that the cursor has moved to
+        if self.before(t) and not on: body.insert(0, f"  {DIM}~ Not in the finished song, which starts at {self.clock(self.start)} with the Title Card ~{OFF}")
+        elif t < self.start and self.lead and not on:
             # what it is made of, with a ~ on both sides of every line
             parts = counting.tenths(self.lead / 100, self.made_of(self.why[0])); names = max((len(what) for what, _ in parts), default=0)
             lines = [f"   {what.ljust(names)}  {s:>5} s " for what, s in parts]; wide = max([30, *map(len, lines)])
@@ -2068,7 +2069,7 @@ class Editor:
         body = list(map(margins, body))
         # in a small window the cursor stays in view. An arrow says that there is more, also when that is another screen that the arrow keys go to
         mark, pointed = (sum(map(len, body[:j])) for j in (mark, pointed)); body = [l for rows in body for l in rows]; long = len(body)
-        above = t < self.start and self.lead and mark < room         # what the added silence is made of is above the first thing the cursor can go to: show it too
+        above = t < self.start and self.lead and not on and mark < room         # what the added silence is made of is above the first thing the cursor can go to: show it too
         body, a = ui.cut(body, max(1, room), 0 if above else max(mark - room // 2, min(mark - 1, pointed - room + 2)))       # + 2: an arrow may take the last row
         if a or on and not editing: out[-1] = ui.more(full, True)
         if a + len(body) < long or last < len(shown) - 1 and not editing: foot[0] = ui.more(full, False)
