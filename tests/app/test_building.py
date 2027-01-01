@@ -160,3 +160,15 @@ def test_without_audio_it_is_the_original(settings, go, built):
     p = built; p.set_tracks([]); go(app.project_builder, "?Worth a look:", "?- No Audio set - using original audio", "!Karaoke Audio Track", ESC, args=(p,))
     x, rate = sf.read(p.folder / "build" / "audio-1.flac"); assert abs(x[len(x) // 2:]).max() > .2 and rate == 44100
     p.set_tracks([[0, "original"]]); go(app.project_builder, "!No Audio set", ESC, args=(p,))
+
+
+def test_a_file_with_fades(settings, built):
+    """The song by itself, fading in where the finished song starts and out where it ends. It sounds the same as in the Karaoke Editor."""
+    p = built; p.set_tracks([[0, "original"]]); p.set(make="mp3g"); build.make(p, settings, None); *_, pad, tail = build.arrange(p, settings, "mp3g", LONG)
+    def made(): x, rate = sf.read(p.folder / "build" / "audio-1.flac"); return x[round(pad * rate):len(x) - round(tail * rate)], rate
+    plain, rate = made(); p.set_tracks([[0, "original", 200, 100]]); build.make(p, settings, None); x, _ = made(); at = lambda s: slice(round(s * rate), round((s + .1) * rate)); loud = lambda y, s: np.sqrt((y[at(s)] ** 2).mean())
+    assert len(x) == len(plain) and abs(x[:rate // 100]).max() < .01 * abs(plain).max() + 1e-4 and np.allclose(x[3 * rate:5 * rate], plain[3 * rate:5 * rate], atol=1e-3)
+    assert loud(x, .95) == pytest.approx(loud(plain, .95) / 2, rel=.05) and loud(x, LONG - .55) == pytest.approx(loud(plain, LONG - .55) / 2, rel=.05)
+    a = editor.Audio(p.song); before = a.data / 32768; a.use([(0, None)], ([(200, 100)], 0, a.length)); R = editor.RATE
+    heard = lambda y, r, s: np.sqrt((y[round(s * r):round((s + .1) * r)] ** 2).mean())
+    for s in (.3, .95, 1.7, 5, LONG - .7, LONG - .3): assert heard(a.data / 32768, R, s) / heard(before, R, s) == pytest.approx(heard(x, rate, s) / heard(plain, rate, s), abs=.02), s

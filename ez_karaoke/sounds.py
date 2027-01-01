@@ -41,19 +41,32 @@ def cut(data, frames, rate):
     return out
 
 
-def join(marks, read, rate):
-    """One track out of several. marks: [(when it starts, in seconds, what)], by time, the first at 0. read(what): its sound, at this rate and all with
-    the same channels. It is as long as the first of them. Around every switch one fades out while the next fades in, for 0.02 s, so there is no tick."""
-    half = rate // 100; ramp = (np.arange(2 * half) / (2 * half))[:, None]; out = None
-    for what in dict.fromkeys(w for _, w in marks):     # one at a time, so no more than two are in memory
+def ramp(y, at, n, down=False):
+    """Fade n frames of y from frame at on, right in y: in, or with down out. What falls past its end is left out."""
+    part = y[at:at + n]; r = (np.arange(n) / n)[:len(part), None]
+    part[:] = (part * (1 - r if down else r)).astype(y.dtype)
+
+
+def join(marks, read, rate, start=0, end=None):
+    """One track out of several. marks: [(when it starts, what, its Fade-in, its Fade-out)], in seconds and by time, the first at 0. The fades may be left out.
+    read(what): its sound, at this rate and all with the same channels. It is as long as the first of them.
+    Around every switch one fades out while the next fades in, so together they stay equally loud: from the Fade-out before it until the Fade-in after it, or
+    for 0.02 s without those, so there is no tick. The first fades in from silence at start, and the last fades out to silence at end: of the finished song."""
+    half = rate // 100; frames = lambda s: round(s * rate); out = None
+    fades = [(frames(m[2]), frames(m[3])) if len(m) > 2 else (0, 0) for m in marks]; blends = {}       # the switch to each one but the first: (its first frame, how many)
+    for i in range(1, len(marks)):
+        a = frames(marks[i][0]); before, after = fades[i - 1][1], fades[i][0]
+        blends[i] = (a - before, before + after) if before + after > 2 * half else (a - half, 2 * half)
+    for what in dict.fromkeys(m[1] for m in marks):     # one at a time, so no more than two are in memory
         x = read(what)
         if out is None: out = np.zeros_like(x)
-        for i, (at, w) in enumerate(marks):
-            if w != what: continue
-            a = round(at * rate); b = round(marks[i + 1][0] * rate) if i + 1 < len(marks) else None
-            first = max(0, a - half) if i else 0; y = x[first:len(out) if b is None else min(len(out), b + half)].copy()
-            if i: n = min(len(y), 2 * half); y[:n] = (y[:n] * ramp[:n]).astype(y.dtype)
-            if b is not None: n = max(0, first + len(y) - (b - half)); y[len(y) - n:] = (y[len(y) - n:] * (1 - ramp[:n])).astype(y.dtype)
+        for i, m in enumerate(marks):
+            if m[1] != what: continue
+            first = max(0, blends[i][0]) if i else 0; y = x[first:min(len(out), sum(blends[i + 1])) if i + 1 in blends else len(out)].copy()
+            if i: ramp(y, 0, blends[i][1])
+            elif fades[i][0]: ramp(y, frames(start), fades[i][0])
+            if i + 1 in blends: ramp(y, blends[i + 1][0] - first, blends[i + 1][1], down=True)
+            elif fades[i][1]: last = min(len(out), len(out) if end is None else frames(end)) - first; ramp(y, max(0, last - fades[i][1]), fades[i][1], down=True); y[max(0, last):] = 0
             out[first:first + len(y)] += y
     return out
 

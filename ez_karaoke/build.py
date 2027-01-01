@@ -3,7 +3,7 @@ import json, os, shutil, tempfile
 from pathlib import Path
 
 from . import counting, drawtime, log, lyricfile as lf, pitch, sizes
-from .project import ORIGINAL, graphic
+from .project import ORIGINAL, fitted, graphic
 from .work import Stopped, part, probe, run
 
 
@@ -182,15 +182,17 @@ def length(project):
     return probe(project.song)[0] if name == ORIGINAL else sf.info(project.stem(name)).duration
 
 
-def sequence(project, out):
-    """The file with the karaoke track. If that is made up of several tracks, or is the song itself, they are put together in out."""
+def sequence(project, out, start=0, end=None):
+    """The file with the karaoke track. If that is made up of several tracks, has a fade, or is the song itself, it is put together in out.
+    start, end: of the finished song, in seconds in the song, where the first may fade in and the last may fade out."""
     import numpy as np, soundfile as sf
     from . import sounds
-    marks = project.tracks() or [[0, ORIGINAL]]; names = [n for _, n in marks if n != ORIGINAL]
-    if len(marks) == len(names) == 1: return project.stem(names[0])
+    marks = project.sequences() or [[0, ORIGINAL, 0, 0]]; names = [m[1] for m in marks if m[1] != ORIGINAL]
+    if len(marks) == len(names) == 1 and not any(marks[0][2:]): return project.stem(names[0])
+    marks = fitted(marks, round(start * 100), round((length(project) if end is None else end) * 100))
     like = sf.info(project.stem(names[0])) if names else None; rate, channels = (like.samplerate, like.channels) if like else (44100, 2)
     def read(name): return np.frombuffer(run("ffmpeg", "-v", "error", "-i", project.track_file(name), "-map", "0:a:0", "-f", "f32le", "-ac", str(channels), "-ar", str(rate), "-", capture_output=True).stdout, "f4").reshape(-1, channels)
-    sf.write(out, sounds.join([(c / 100, n) for c, n in marks], read, rate), rate, subtype="FLOAT")
+    sf.write(out, sounds.join([(c / 100, n, a / 100, b / 100) for c, n, a, b in marks], read, rate, start, end), rate, subtype="FLOAT")
     return out
 
 
@@ -338,7 +340,7 @@ def make(project, settings, retry):
     long = length(project); shift = project["full_song_shift"]
     colors = project.colors(settings)
     print(f"Making {project.name}")
-    joined = build / "tracks.wav"; source = sequence(project, joined)
+    joined = build / "tracks.wav"; rows = rows_of(project, next(iter(files))); source = sequence(project, joined, lf.start(rows) / 100, lf.end(rows, long * 100) / 100)      # the cards are the same in both versions
     if shift: print(f"   the words light up {abs(shift):.2f} s {'later' if shift > 0 else 'earlier'} (your full-song shift)")
     done, mixed = {}, {}
     for kind, target in files.items():

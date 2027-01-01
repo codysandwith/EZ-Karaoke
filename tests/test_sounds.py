@@ -34,3 +34,16 @@ def test_joined_tracks_switch_without_a_tick():
     assert abs(np.diff(x, axis=0)).max() < .06 and abs(sounds.join([(0, "a"), (1, "same"), (2.5, "a")], read, rate) - a).max() < 1e-6
     x = sounds.join([(0, "a"), (1, "short")], read, rate); assert len(x) == len(a) and not x[2 * rate:].any()
     loud = {n: (read(n) * 32000).astype("int16") for n in ("a", "same")}; assert abs(sounds.join([(0, "a"), (1, "same")], loud.__getitem__, rate).astype(int) - loud["a"]).max() <= 2
+
+
+def test_fades():
+    """A Fade-in starts at the switch and a Fade-out ends there. Both make one longer blend, and together the two tracks always stay equally loud."""
+    rate = 1000; one, none = np.ones((4000, 1), "float32"), np.zeros((4000, 1), "float32"); read = {"one": one, "none": none, "same": one}.__getitem__
+    heard = lambda *marks, **more: sounds.join(marks, read, rate, **more)[:, 0]
+    x = heard((0, "none", 0, 0), (2, "one", .5, 0)); assert not x[:2001].any() and x[2250] == pytest.approx(.5) and (x[2500:] == 1).all()
+    x = heard((0, "none", 0, .5), (2, "one", 0, 0)); assert not x[:1501].any() and x[1750] == pytest.approx(.5) and (x[2000:] == 1).all()
+    x = heard((0, "none", 0, .5), (2, "one", .5, 0)); assert not x[:1501].any() and x[2000] == pytest.approx(.5) and (x[2500:] == 1).all() and abs(np.diff(x)).max() < .002
+    for dtype in ("float32", "int16"):
+        flat = (one * 30000).astype(dtype); x = sounds.join([(0, "a", 0, 1), (1.5, "b", .7, .3), (2.5, "a", 1, 0)], lambda n: flat, rate); assert abs(x - flat.astype(float)).max() <= 2
+    x = heard((0, "one", 1, 1)); assert x[0] == 0 and x[500] == pytest.approx(.5) and (x[1000:3000] == 1).all() and x[3500] == pytest.approx(.5) and x[-1] < .01
+    x = heard((0, "one", 1, 1), start=.5, end=3); assert x[500] == 0 and x[1000] == pytest.approx(.5) and x[2500] == pytest.approx(.5) and not x[3000:].any()
