@@ -14,7 +14,7 @@ def silence(first, last=20, length=30, title=5, outro=5, count=0, draw=0, quiet=
     between = {-1: [card(0, "title")]} if title is not None else {}
     if end: between[0] = [card(end[0], "outro", end[1])]
     own = {**lf.PLAIN, "count": count, "sound": sound, "appears": appears}
-    return build.silences([[[[("a", first)]], [[("b", last)]]]], between, [own], BEATS, None, shift, title or 0, outro, length, draw, quiet, gap)
+    return build.silences([[[[("a", first)]], [[("b", last)]]]], between, [own], BEATS, shift, title or 0, outro, length, draw, quiet, gap)
 
 
 def adds_up(total, parts): return bool(parts) == bool(total) and abs(sum(s for _, s in parts) - total) < .0051

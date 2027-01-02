@@ -38,11 +38,11 @@ def for_sizes(screens, own, marked):
     return [sizes.ticks(o["count"]) + tuple((m, tuple("".join(t for t, _ in w) for w in l)) for l, m in zip(s, ms)) for s, o, ms in zip(screens, own, marked)]
 
 
-def silences(screens, between, own, beats, one, shift, title, outro, length, draw=0, quiet=None, gap=None):
+def silences(screens, between, own, beats, shift, title, outro, length, draw=0, quiet=None, gap=None):
     """Seconds of silence to add: (at the start, at the end, what the first is made of, what the second is made of), the last two as counting.add_up() gives them. length: up to where the song is heard, see lf.end(). draw: seconds to give the first lyrics for being drawn, see drawing_room().
     quiet: what quiet() gives, if the Pitch Pipe plays at the very start. gap: the Pitch Pipe Gap, if it has one, see lf.gap()."""
     first = screens[0][0][0][0][1]; cards = between.get(-1, [])
-    count = counting.count_in(own[0], beats, one, first, None)
+    count = counting.count_in(own[0], beats, first, None)
     asked = own[0]["appears"]
     pad, why = counting.silence(first, count, asked and asked / 100, shift, [(t, s["kind"] == "title") for _, t, s in cards], title, draw)
     if quiet is not None:                               # the Pitch Pipe doesn't play through the first word or the count-in either
@@ -50,7 +50,7 @@ def silences(screens, between, own, beats, one, shift, title, outro, length, dra
         if need > pad + 0.005: why = counting.add_up(need, [(counting.PIPE, pitch.ROOM), (counting.COUNT, there - heard)], counting.INTRO, counting.SHIFT)
         pad = max(pad, need)
     if gap is not None:                                 # room for the whole note. It may play over the song's own intro
-        begins = counting.heard(own[0], beats, one, first); need = pitch.LONG + gap / 100 - begins
+        begins = counting.heard(own[0], beats, first); need = pitch.LONG + gap / 100 - begins
         if need > pad + 0.005: why = counting.add_up(need, [(counting.PIPE, pitch.LONG), (counting.GAP, gap / 100), (counting.COUNT, first - begins)], counting.INTRO, counting.SHIFT)
         pad = max(pad, need)
     last = between.get(len(screens) - 1, [])
@@ -74,7 +74,7 @@ def card_text(kind, size, text):
     return out
 
 
-def lay_out(kind, size, screens, between, own, marked, beats, one, pad, duration, shift, minimum, draw=0):
+def lay_out(kind, size, screens, between, own, marked, beats, pad, duration, shift, minimum, draw=0):
     """What is on screen when. duration includes the added silence, pad is what was added at the start. shift: light the words
     and diamonds up this much later (negative: earlier). draw: seconds to give the first lyrics for being drawn, see drawing_room().
     Returns ([[start, end, lines]], [(start, end, graphic)], [(when, sound)], who).
@@ -89,7 +89,7 @@ def lay_out(kind, size, screens, between, own, marked, beats, one, pad, duration
     starts, last = [], []
     for i, ts in enumerate(sung):
         before = counting.last_sung(sung[i - 1], ts[0]) if i else None
-        count = counting.count_in(own[i], beats, one, ts[0], before)
+        count = counting.count_in(own[i], beats, ts[0], before)
         asked = own[i]["appears"]
         starts.append(counting.appears(ts[0] + pad, [t + pad for t in count], None if before is None else before + pad, starts[-1] if i else None,
                                        None if asked is None else asked / 100 + pad, shift, draw=0 if i else draw))
@@ -242,10 +242,9 @@ def make_mp4(project, audio, ass, graphics, duration, back, out):
 
 
 def on_the_beat(project):
-    """(beats, the downbeat)"""
-    beats, one = project.beats, None
-    if beats and project["downbeat"]: beats, one = counting.line_up(beats, project["downbeat"]["time"])
-    return beats, one
+    """The beats of the song, moved so that one falls on the word that was picked as the downbeat."""
+    beats = project.beats
+    return counting.line_up(beats, project["downbeat"]["time"]) if beats and project["downbeat"] else beats
 
 
 def quiet(project, rows):
@@ -264,13 +263,13 @@ def arrange(project, settings, kind, length, rows=None, draw=None):
     draw: seconds to give the first lyrics for being drawn. None: work that out, see drawing_room()."""
     if draw is None: draw = drawing_room(project, settings, kind, length, rows)
     rows = rows or rows_of(project, kind); start = lf.start(rows) / 100; length = lf.end(rows, length * 100) / 100 - start
-    screens, between, own, marked = read(project, kind, rows); beats, one = on_the_beat(project); shift = project["full_song_shift"]
+    screens, between, own, marked = read(project, kind, rows); beats = on_the_beat(project); shift = project["full_song_shift"]
     if start: beats = beats and [b - start for b in beats]
-    pad, tail, *_ = silences(screens, between, own, beats, one, shift, settings["minimum_title_card_time"], settings["minimum_outro_card_time"], length, draw, quiet(project, rows), lf.gap(rows))
+    pad, tail, *_ = silences(screens, between, own, beats, shift, settings["minimum_title_card_time"], settings["minimum_outro_card_time"], length, draw, quiet(project, rows), lf.gap(rows))
     size = project["font_size"][kind]
     if size == "automatic": size = sizes.automatic(kind, for_sizes(screens, own, marked))[0]
-    shown, graphics, hits, who = lay_out(kind, size, screens, between, own, marked, beats, one, pad, length + pad + tail, shift, settings["minimum_title_card_time"], draw)
-    if lf.pitch(rows) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), counting.heard(own[0], beats, one, screens[0][0][0][0][1]) + pad), pitch.hit(rows, settings["default_pitch_pipe_volume"])))
+    shown, graphics, hits, who = lay_out(kind, size, screens, between, own, marked, beats, pad, length + pad + tail, shift, settings["minimum_title_card_time"], draw)
+    if lf.pitch(rows) is not None: hits.insert(0, (pitch.begins(lf.gap(rows), counting.heard(own[0], beats, screens[0][0][0][0][1]) + pad), pitch.hit(rows, settings["default_pitch_pipe_volume"])))
     return size, shown, graphics, hits, who, start, pad, tail
 
 

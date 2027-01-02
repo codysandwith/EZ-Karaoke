@@ -84,7 +84,7 @@ def test_the_downbeat_follows_its_word():
     press(line(e, "one"), CR, "\b", "\b", "\b", "won", CR)
     assert at() == first                                # typed again
     press(e, "del")
-    assert at() == first                                # deleted: the time stays
+    assert at() == (10.0, [850, 900, 950, 1000])        # deleted: the time stays, and the count-in goes up to the next word
     folder = with_beats()
     e = start("[screen | count 4 beats]\n" + SONG, folder, cards=False, downbeat={"word": "gone", "time": 9.0})
     press(line(e, "one"), ".")

@@ -1,7 +1,6 @@
 """Count-ins: when each beat or second before a line falls. All times in seconds."""
 import bisect
 
-MEASURE = 4
 LEAD = 1.0                  # a screen appears this long before its first word
 # what added silence can be made of, as it is shown
 TITLE, LYRICS, DRAWING, COUNT, PIPE, GAP = "Title Card configured minimum", "Showing the first lyrics", "Drawing the first lyrics (MP3+G)", "Count-in", "Pitch Pipe", "Pitch Pipe Gap"
@@ -11,23 +10,18 @@ ROOM = 0.8                  # a count-in starts at least this long after the las
 
 def line_up(beats, one):
     """Move all the beats by the same amount, so that the nearest one falls exactly on `one`: the time of the word that was picked as the downbeat.
-    Where a beat is counted is for the person who picks it to say, not for the drums. Returns (beats, index of that beat)."""
-    k = min(range(len(beats)), key=lambda i: abs(beats[i] - one))
-    return [b + one - beats[k] for b in beats], k
+    Where a beat is counted is for the person who picks it to say, not for the drums."""
+    off = one - min(beats, key=lambda b: abs(b - one))
+    return [b + off for b in beats]
 
 
-def beats_before(beats, one, word, count):
-    """The beats to count before a word. one: index of any beat that is a one, or None if unknown.
-
-    With a known one, the count ends at the one of the measure the line belongs to. Words sung early, before that one, are a pickup:
-    the count goes on in the singer's head, but only the beats before the first word are given here, and always as many as asked."""
+def beats_before(beats, word, count):
+    """The beats to count before a word: always the last ones before it, as many as asked, wherever in the measure it is sung.
+    A word that is sung on a beat, or within a fifth of one, takes the place of that beat."""
     step = (beats[-1] - beats[0]) / (len(beats) - 1)
     at = lambda i: beats[0] + i * step if i < 0 else beats[-1] + (i - len(beats) + 1) * step if i >= len(beats) else beats[i]
     i = bisect.bisect_right(beats, word + 0.2 * step) - 1       # the beat the word is on or after
     end = i if abs(at(i) - word) <= 0.2 * step else i + 1       # the first beat that isn't before the word
-    if one is not None:
-        place = (i - one) % MEASURE + max(0, (word - at(i)) / step)
-        end = min(end, i - (i - one) % MEASURE + (MEASURE if place >= MEASURE / 2 else 0))
     return [at(k) for k in range(end - count, end)]
 
 
@@ -67,29 +61,29 @@ def away(beats, time):
     return min(time - beats[k - 1], beats[k] - time) / (beats[k] - beats[k - 1])
 
 
-def cut_off(settings, beats, one, word, sung):
+def cut_off(settings, beats, word, sung):
     """The beats or seconds that were asked for, but come too soon after the singing before them: count_in() leaves them out.
     Always the first ones, as it counts back from the word."""
-    return [] if sung is None else [t for t in ticks(settings, beats, one, word) if t <= sung + ROOM]
+    return [] if sung is None else [t for t in ticks(settings, beats, word) if t <= sung + ROOM]
 
 
-def ticks(settings, beats, one, word):
+def ticks(settings, beats, word):
     """When each beat or second falls that was asked for, whether there is room for it or not."""
     count, unit = settings["count"], settings["unit"]
     if not count or unit == "beats" and not beats: return []
-    return [word - n for n in range(count, 0, -1)] if unit == "seconds" else beats_before(beats, one, word, count)
+    return [word - n for n in range(count, 0, -1)] if unit == "seconds" else beats_before(beats, word, count)
 
 
-def count_in(settings, beats, one, word, sung):
+def count_in(settings, beats, word, sung):
     """When each beat or second of the count-in to a screen falls. All of it shows above that screen's lyrics.
     word: the screen's first word. sung: when the last word before it started, or None."""
-    return [t for t in ticks(settings, beats, one, word) if t < word - 0.05 and (sung is None or t > sung + ROOM)]       # only what fits between the singing
+    return [t for t in ticks(settings, beats, word) if t < word - 0.05 and (sung is None or t > sung + ROOM)]       # only what fits between the singing
 
 
-def heard(settings, beats, one, word):
+def heard(settings, beats, word):
     """When the first screen is first heard: at the first click of its count-in, or at its first word if there is no count-in or that has no sound.
     settings: of that screen. The Pitch Pipe Gap goes up to here. The rest is as for count_in()."""
-    return min([word] + count_in(settings, beats, one, word, None)[:1] * (settings["sound"] != "none"))
+    return min([word] + count_in(settings, beats, word, None)[:1] * (settings["sound"] != "none"))
 
 
 def add_up(total, parts, covered, more):
