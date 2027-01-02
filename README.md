@@ -168,7 +168,7 @@ If you feel a type of way about the use of AI in application development or for 
 - **The automatic timing only reads the letters a to z.** It leaves out words in (round brackets) and words with none of those letters, such as numbers. Add them in the Karaoke Editor. Lyrics in another script, such as Cyrillic, Greek or Japanese, can't be timed at all, and without timing there is nothing to preview or make.
 - **Lyrics from the database can be wrong for your version of the song:** a missing verse, or a different recording.
 - **A lyrics file of your own without line times has to spell out every repeat of the chorus.** Lines that look like website clutter are skipped: a line in [square brackets], and a line that ends in the word "Lyrics".
-- **Count-ins counted in beats only work for songs in 4/4.** For other songs, count in seconds.
+- **The app can get the tempo wrong, especially in 6/8.** If a count-in is too fast or too slow, type the right BPM in the Project Settings.
 - **The MP4 is always 1280x720.**
 
 ## Credits
