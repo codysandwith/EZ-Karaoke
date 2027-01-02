@@ -76,7 +76,7 @@ SEQUENCE_HELP = [
 ]
 DOWNBEAT_HELP = [
     ("", "Help: Select Downbeat"),
-    ("", "Pick a word that is sung on the first beat of a bar. Count-ins that count beats use it to land on the right beat. This only works for songs in 4/4."),
+    ("", "Pick a word that is sung on the first beat of a bar. Count-ins that count beats use it to land on the right beat."),
     ("", ""),
     ("", "If the beat-based count-in is way off, make sure you picked a word that actually falls on the downbeat (it can help to clap/count along \"1 2 3 4 1 2 3 4...\")."),
     ("", ""),
@@ -2465,5 +2465,5 @@ def problems(project, kind, settings, length):
             if r[3]["kind"] == "outro" and not lf.fill(r[1], project.about()).strip(): out.append("The Outro Card is empty. Fill in the writers and label in the Project Settings.")
     if ed.counts_beats():
         if not project.beats: out.append("The beats of this song aren't known, so there are no count-ins in beats.")
-        elif not project["downbeat"]: out.append("The downbeat isn't set, so count-ins may land on the wrong beat. This only works for songs that are in 4/4. Either set it with Select Downbeat, or switch to time-based count-ins.")
+        elif not project["downbeat"]: out.append("The downbeat isn't set, so count-ins may land on the wrong beat. Either set it with Select Downbeat, or switch to time-based count-ins.")
     return out, ed.lead / 100, ed.tail / 100, *map(ed.made_of, ed.why)
