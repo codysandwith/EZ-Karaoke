@@ -14,7 +14,7 @@ It costs nothing, and neither do the programs it needs. It runs in a terminal wi
 You start with a song file (FLAC, MP3, or another format that both ffmpeg and Ultimate Vocal Remover can read) and go through these steps.
 
 1. **Split Vocals.** Ultimate Vocal Remover separates the singing from the music. You choose in the Karaoke Editor when to use the music. The vocals are used to time the words.
-2. **Import Lyrics.** Look them up in the free [LRCLIB](https://lrclib.net) database, or use a text or `.lrc` file of your own.
+2. **Import Lyrics.** Look them up in the free databases [lrc.red](https://lrc.red) and [LRCLIB](https://lrclib.net), or use a text or `.lrc` file of your own. For many songs, lrc.red has the time of every word: then the next step is done right away.
 3. **Auto-time Lyrics.** A speech model listens to the vocals and finds when every word is sung. The app lays the words out in screens, and adds a title card, an outro card and count-ins.
 4. **Select Downbeat.** Optional, for count-ins that count beats: pick a word that is sung on the first beat of a bar.
 5. **Download Album Art.** Optional: search for the album's cover, to use as a background on the cards. The Graphics Importer, on the main menu, does the same with pictures of your own.
@@ -125,7 +125,7 @@ Bluetooth headphones and speakers play sound late, often by a tenth to half a se
 Splitting, timing, previewing and making the files all happen on your computer. EZ Karaoke goes online only for these. All but the first happen only when you ask:
 
 - **Looking for a new version** on github.com, every time it starts: sends nothing about you or your songs. A copy for development or one installed with pip doesn't look.
-- **Looking up lyrics** on lrclib.net: sends the song's title and artist.
+- **Looking up lyrics** on lrc.red or lrclib.net: sends the song's title and artist.
 - **Look up Meta Info Online**, on musicbrainz.org: sends the title, artist, album and length.
 - **Search Album Art**, on musicbrainz.org and coverartarchive.org: sends the artist and album you type.
 - **Downloads:** the speech model, and what is missing on the first start: Python, ffmpeg, Ultimate Vocal Remover, the vocal models and the Python packages.
@@ -176,7 +176,7 @@ If you feel a type of way about the use of AI in application development or for 
 - [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) splits the vocals from the music.
 - The vocal models: Mel-Band Roformer Deux by becruily, and the BS-Roformer karaoke model by anvuew.
 - The speech model: MMS_FA, from Meta's Massively Multilingual Speech project, by way of torchaudio.
-- [LRCLIB](https://lrclib.net) for lyrics, [MusicBrainz](https://musicbrainz.org) for song details, and the [Cover Art Archive](https://coverartarchive.org) for album art.
+- [lrc.red](https://lrc.red) and [LRCLIB](https://lrclib.net) for lyrics, [MusicBrainz](https://musicbrainz.org) for song details, and the [Cover Art Archive](https://coverartarchive.org) for album art.
 - [FFmpeg](https://ffmpeg.org) makes the MP4 and the MP3, and reads every kind of audio file. Inside it, libass draws the MP4's words, x264 makes its video and LAME makes the MP3.
 - Python, PyTorch, torchaudio, NumPy, Pillow, PyYAML, sounddevice (with PortAudio), soundfile (with libsndfile) and, on Windows, msvc-runtime (Microsoft's Visual C++ runtime).
 - The Stick count-in sound is one hit of [Drumsticks #2](https://bigsoundbank.com/drumsticks-2-s1489.html) by Joseph Sardin, BigSoundBank.com (CC0).

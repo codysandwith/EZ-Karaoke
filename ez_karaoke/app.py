@@ -2,7 +2,7 @@
 
     python -m ez_karaoke [SONG]       with a song file, it goes straight to New Project
 """
-import os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
+import json, os, re, shutil, subprocess, sys, tempfile, threading, time, traceback
 from pathlib import Path
 
 from . import cards, cdg, counting, covers, images, log, lyricfile as lf, memory, paths, project as pj, sizes, songinfo, speech, ui, update
@@ -696,11 +696,11 @@ def split(p, method, model, folder):
 
 # ------------------------------------------------------------- Lyric Importer
 
-DATABASES = ["lrclib.net"]
+DATABASES = ["lrc.red", "lrclib.net"]                   # the first one is where it starts: it has the time of every word for many songs
 
 
 def lyric_importer(keys, settings, p):
-    """The Import Lyrics screen: from the database on the web, or from a text file. Returns 'next' once lyrics are in the project."""
+    """The Import Lyrics screen: from one of the databases on the web, or from a text file. Returns 'next' once lyrics are in the project."""
     web, database, file, at = True, 0, None, 2
     while True:
         k, at = pick(keys, "Import Lyrics", [Row("Source", ui.either(("Web", "File"), not web)), Row("Database", DATABASES[database]) if web else Row("File", file.name if file else pj.NONE),
@@ -713,7 +713,7 @@ def lyric_importer(keys, settings, p):
             i = drop_down(keys, "Database", DATABASES, database); database = database if i is None else i
         elif at == 1:
             if picked := ui.pick_path(keys, "Lyrics File", ui.TEXTS, file.parent if file else p.folder): file, at = picked, 2
-        elif guard(keys, search, keys, settings, p) if web else guard(keys, open_lyrics, p, file): return "next"
+        elif guard(keys, search, keys, settings, p, DATABASES[database]) if web else guard(keys, open_lyrics, p, file): return "next"
 
 
 def open_lyrics(p, source):
@@ -739,31 +739,32 @@ def score_key(p, text):
     return (str(vocals), vocals and vocals.stat().st_mtime, text)
 
 
-def search(keys, settings, p):
-    """Search lrclib.net for this song's lyrics and list what it finds, the closest matches first unless the user sorts them.
+def search(keys, settings, p, database):
+    """Search one of the DATABASES for this song's lyrics and list what it finds, the closest matches first unless the user sorts them.
     The row on top searches for another title and artist. Returns 'next' once lyrics are used."""
-    from . import lrclib
+    from . import lrclib, lrcred
+    site = {"lrc.red": lrcred, "lrclib.net": lrclib}[database]
     title, artist, length = p["title"], p["artist"], probe(p.song)[0]
     place, found, have = None, None, {l.raw.read_text(encoding="utf-8") for l in p.all_lyrics()}
     while True:
         if found is None:
-            ui.busy(keys, "Searching lrclib.net..."); found = lrclib.search(title, artist, length, p["album"])
+            ui.busy(keys, f"Searching {database}..."); found = site.search(title, artist, length, p["album"])
             label = lambda e: f"{e['artist']} - {e['title']}" + (f" ({e['album']})" if e["album"] else "")
             near = {e["id"]: -n for n, e in enumerate(found)}; found.sort(key=lambda e: plain(label(e))); place = Place(1 + next((i for i, e in enumerate(found) if not near[e["id"]]), -1))      # on the closest one
         def about(e):
             """What is said next to one result:
-            its length, and how far that is from the song's if it is 2 s or more, whether it has line times, its tested accuracy if there is one,
+            its length, and how far that is from the song's if it is 2 s or more, whether it has times for the words or the lines, its tested accuracy if there is one,
             and whether the project already has it."""
             off = e["length"] - length; score = SCORES.get(score_key(p, e["text"]))
-            return "   ".join(filter(None, (minutes(e["length"]) + ("" if abs(off) < 2 else f" ({abs(off):.0f} s {'longer' if off > 0 else 'shorter'})"), "with line times" if e["timed"] else "no line times",
+            return "   ".join(filter(None, (minutes(e["length"]) + ("" if abs(off) < 2 else f" ({abs(off):.0f} s {'longer' if off > 0 else 'shorter'})"), "with word times" if e.get("words") else "with line times" if e["timed"] else "no line times",
                                             "" if score is None else f"accuracy {score:.1f}%", f"{GREEN}downloaded{OFF}" if e["text"] in have else "")))
         k, at = browse(keys, "Lyrics in the database", [label(e) for e in found], [near[e["id"]] for e in found], settings, "lyrics_sort", place, ["Search for something else"],
-                       screen="Lyrics in the Database", head=f"This song is {minutes(length)} long." if found else "Nothing found.", sorts=LYRIC_SORTS, notes=[about(e) for e in found])
+                       screen="Lyrics in the Database", head=f"This song is {minutes(length)} long. These lyrics are from https://{database}" if found else f"Nothing found on {database}." + (" Another database may have it: go back, and change Database." if database == DATABASES[0] else ""), sorts=LYRIC_SORTS, notes=[about(e) for e in found])
         if k == "\x1b": return
         if at is None: continue
         if at == 0:
             title, artist = type_text(keys, "Search", "Title", title), type_text(keys, "Search", "Artist", artist); found = None
-        elif found_lyrics(keys, settings, p, found[at - 1]): return "next"
+        elif found_lyrics(keys, settings, p, found[at - 1], database): return "next"
 
 
 class SpeechModel:
@@ -820,12 +821,12 @@ def lyrics_name(e):
     return (f"{e['artist']} - {e['title']}" + (f" ({e['album']})" if e["album"] and e["album"] != e["title"] else ""))[:80].strip()
 
 
-def found_lyrics(keys, settings, p, e):
-    """One result: read it, test it, use it. Returns whether the lyrics are used."""
+def found_lyrics(keys, settings, p, e, database):
+    """One result from one of the DATABASES: read it, test it, use it. If every word has a time, using it also times the lyrics. Returns whether the lyrics are used."""
     from . import timing
     vocals, key = p.stem(p["split_vocals"]), score_key(p, e["text"])
     words = [re.sub(r"\[[\d:.]+\]", "", l).strip() for l in e["text"].splitlines()]; preview = "\n".join([w for w in words if w][:12]) + "\n..."
-    began, error, at = 0, "", 1
+    began, error, at = 0, "", 2 if e.get("words") else 1      # with word times the speech model isn't needed, so the cursor isn't on it
     def test():
         """Measure how well these lyrics match the split vocals, and keep the result in SCORES.
         Meant for the model's start(); leaving the screen stops it. If it fails, error says why."""
@@ -840,17 +841,40 @@ def found_lyrics(keys, settings, p, e):
         That is a percentage, Unknown with the last error if there was one, or how long the test has been running."""
         if model.busy == test: said = f"Testing... {minutes(time.monotonic() - began)}"
         else: said = f"{GREEN}{SCORES[key]:.1f}%{OFF}" if key in SCORES else "Unknown" + (f"   {RED}Error:{OFF} {error}" if error else "")
-        return f"{preview}\n\nAccuracy    {said}"
+        return f"{preview}\n\nFrom        https://{database}\nAccuracy    {said}"
     with SpeechModel(settings) as model:
-        rows = lambda: [model.row(), model.action(Row("Test Accuracy", error="" if vocals else "Split the vocals first."), " (Optional, Recommended)"), Row("Use these lyrics")]
+        rows = lambda: [model.row(), model.action(Row("Test Accuracy", error="" if vocals else "Split the vocals first."), " (Optional)" if e.get("words") else " (Optional, Recommended)"), Row("Use these lyrics")]
         while True:
             k, at = pick(keys, f"{e['artist']} - {e['title']}", rows, at, head, numbers=True, screen="Lyrics Found")
             if k == "\x1b": return False
-            if at == 2: p.add_lyrics(lyrics_name(e), e["text"]); return True
+            if at == 2:
+                p.add_lyrics(lyrics_name(e), e["text"])
+                if e.get("words") and not p.lyrics.timed: use_times(keys, settings, p, e["words"])       # work that was done on them before is kept
+                return True
             if at == 0: model.choose(keys)
             elif model.busy: continue
             elif not model.there: model.start(model.download)
             else: error, began = "", time.monotonic(); SCORES.pop(key, None); model.start(test)
+
+
+def use_times(keys, settings, p, found):
+    """The lyrics in use came with the time of every word: move those to where this copy of the song has them, and they are timed.
+    Says so if that may not have worked. found: as timing.time_words() gives it."""
+    by, fits = task(keys, f"Fitting the word times to {p.name}", fit_times, settings, p, found, stopped="You stopped it. The lyrics are in the project, but aren't timed yet.")
+    if fits: return
+    why = "The word times may not fit your copy of the song. It could be another version, or a part could be missing." if p.stem(p["split_vocals"]) else "The vocals haven't been split yet, so the app couldn't check if the word times fit your copy of the song."
+    tell(keys, "Check the timing", f"{why}\n\n" + (f"All words were moved {abs(by):.2f} s {'later' if by > 0 else 'earlier'}, which is the best guess. " if by else "")
+         + "Listen to it in the Karaoke Editor. If everything is off by the same amount, go to the first word and press s to shift it all. Otherwise, use Auto-time Lyrics to time the words again.")
+
+
+def fit_times(settings, p, found):
+    """Move the words to where the split vocals have them, and lay them out. Returns (the seconds they moved, is that sure?): not at all and not sure without split vocals."""
+    from . import fit
+    vocals = p.stem(p["split_vocals"]); by, fits = fit.find(vocals, [(w["start"], w["end"]) for w in found["words"]]) if vocals else (0, False)
+    move = lambda s: max(0, s + by)
+    found = {"shift": by, "lines": [[move(s), ws] for s, ws in found["lines"]], "words": [{**w, "start": move(w["start"]), "end": move(w["end"])} for w in found["words"]]}
+    lay_out(settings, p, p.lyrics, found)
+    write(p.lyrics.timing, json.dumps(found, ensure_ascii=False, indent=1)); return by, fits
 
 
 # --------------------------------------------------------- Lyric Auto-timer
@@ -880,10 +904,16 @@ def auto_timer(keys, settings, p):
 
 
 def time_it(settings, p, lyrics, vocals):
-    """Time the words with the speech model, find the beat if that hasn't been done yet, and add the cards.
+    """Time the words with the speech model, and lay them out."""
+    from . import timing
+    lay_out(settings, p, lyrics, timing.time_words(vocals, lyrics.raw, lyrics.folder / "timing.new"))
+    os.replace(lyrics.folder / "timing.new", lyrics.timing)
+
+
+def lay_out(settings, p, lyrics, found):
+    """Timed words -> screens: find the beat if that hasn't been done yet, and add the cards.
     What these lyrics had before is replaced: words, timings, every screens file and the history. Both formats then use 'Screens 1'."""
     from . import timing
-    found = timing.time_words(vocals, lyrics.raw, lyrics.folder / "timing.new")
     if not p.found_beats:
         print("   Finding the beat")
         timing.find_beats(p.music or p.song, p.folder / "beats.json")
@@ -891,7 +921,6 @@ def time_it(settings, p, lyrics, vocals):
     words, screens = lf.split(rows)
     for name in lyrics.screens(): lyrics.file(name).unlink()
     lyrics.history.unlink(missing_ok=True)
-    os.replace(lyrics.folder / "timing.new", lyrics.timing)
     lyrics.save(words, {"Screens 1": screens})
     p.use_screens(mp4="Screens 1", mp3g="Screens 1")
 
