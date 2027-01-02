@@ -70,7 +70,7 @@ def test_see_through_parts_of_the_mp4(room, made):
 def test_a_long_count_in_is_on_the_lyrics_screen():
     """The whole count-in is on the lyrics screen, however long it is; the card before it stays as it is."""
     for unit, says in (("seconds", "10 9 8 7 6 5 4 3 2 1"), ("beats", " ".join("◆" * 10))):
-        shown, _, hits, _ = build.lay_out("mp4", 54, [[[[["x", 20.0]]]]], {-1: [("Hi", 0, lf.CARD)]}, [{**lf.PLAIN, "count": 10, "unit": unit, "sound": "click"}], [[""]], [i * .5 for i in range(90)], None, 0, 30, 0, 5)
+        shown, _, hits, _ = build.lay_out("mp4", 54, [[[[["x", 20.0]]]]], {-1: [("Hi", 0, lf.CARD)]}, [{**lf.PLAIN, "count": 10, "unit": unit, "sound": "click"}], [[""]], [i * .5 for i in range(90)], 0, 30, 0, 5)
         assert len(shown) == 2 and [x[1] for x in shown[0][2]] == [[[["Hi", None]]]] and " ".join(w[0][0] for w in shown[1][2][0][1]) == says and len(hits) == 10 and shown[0][1] == shown[1][0] == round(hits[0][0] * 100) - 30, shown
 
 
@@ -103,7 +103,7 @@ def test_silence_gives_time_to_draw():
     first = {-1: [("Hi", 0, {**lf.CARD, "kind": "title", "mp3g": "art (mp3g).png"})]}
     def laid(draw):
         """(what lay_out() gives, the silence at the start, the picture when the first word has just lit up)"""
-        pad = round(counting.silence(1, [], None, 0, [(0, True)], 5, draw)[0], 2); out = build.lay_out("mp3g", 19, soon, first, [lf.PLAIN], [[""] * 6], None, None, pad, 40 + pad, 0, 5, draw)
+        pad = round(counting.silence(1, [], None, 0, [(0, True)], 5, draw)[0], 2); out = build.lay_out("mp3g", 19, soon, first, [lf.PLAIN], [[""] * 6], None, pad, 40 + pad, 0, 5, draw)
         _, disc = cdg.compose(out[0], 19, [(a, b, str(paths.GRAPHICS / g)) for a, b, g in out[1]], 40 + pad, BLACK)
         return out, pad, play(b"".join(disc.packets), [out[0][1][2][0][1][0][0][1] / 100 + .05])[0]
     (shown, graphics, _, who), pad, half = laid(0)
@@ -127,7 +127,7 @@ def test_blank_lines_are_kept():
 
 def test_blank_lines_move_the_words(room):
     def high(kind, text):
-        shown = build.lay_out(kind, 60 if kind == "mp4" else 19, [[[[["x", 20.0]]]]], {-1: [(text, 0, {**lf.CARD, "kind": "title"})]}, [lf.PLAIN], [[""]], [], None, 0, 30, 0, 5)[0][0]; white = {"background": (0, 0, 0), "unsung": (15, 15, 15), "sung": (15, 15, 15)}
+        shown = build.lay_out(kind, 60 if kind == "mp4" else 19, [[[[["x", 20.0]]]]], {-1: [(text, 0, {**lf.CARD, "kind": "title"})]}, [lf.PLAIN], [[""]], [], 0, 30, 0, 5)[0][0]; white = {"background": (0, 0, 0), "unsung": (15, 15, 15), "sung": (15, 15, 15)}
         if kind == "mp4": build.write_ass(room / "c.ass", 60, [shown], white); subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=1280x720", "-vf", "ass=c.ass", "-frames:v", "1", "c.png"], cwd=room, check=True); im = Image.open(room / "c.png")
         else: im = Image.fromarray((cdg.compose([shown], 19, [], 30, white)[0][0].level > 0).astype("uint8") * 255)
         a = np.array(im.convert("L")) > 128; return np.where(a.any(1))[0].mean() / len(a)

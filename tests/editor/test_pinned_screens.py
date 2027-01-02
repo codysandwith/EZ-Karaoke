@@ -150,7 +150,7 @@ def test_words_cut_off_by_the_next_screen():
     """Too long for its place: the next screen doesn't wait for the words that are cut off."""
     e = start("[screen | name C]\na@0:00.00 b@0:01.00 c@0:02.00 d@0:03.00\n\n[screen | pin C +0:20.00]\nx@0:20.00\n\ne@0:22.00 f@0:23.00\n", cards=False)
     assert e.appears(2) == 2150 and "cuts off: c d" in look(e) or press(e, *["down"] * 4) or e.appears(2) == 2150 and "cuts off: c d" in look(e), (e.appears(2), look(e))
-    shown, *_ = build.lay_out("mp4", 50, *build.read(e.project, "mp4"), None, None, 0, 60, 0, 0)
+    shown, *_ = build.lay_out("mp4", 50, *build.read(e.project, "mp4"), None, 0, 60, 0, 0)
     assert [s[:2] for s in shown][1:] == [[1900, 2150], [2150, 2700]], shown
 
 

@@ -196,29 +196,29 @@ class Editor:
         # the time given for drawing is part of the key: it is 0 until it has been measured, and then all of this is worked out again
         key = self.laid_out(); draw = self.room(key); key += (draw,)
         if self.counted[0] != key:
-            beats, one = self.beats, None
+            beats = self.beats
             if beats and self.one:
-                beats, one = counting.line_up(beats, self.one["time"])
+                beats = counting.line_up(beats, self.one["time"])
             shown, between = lf.screens(self.rows)
             lag = self.lag / 100
             out, up, cut, hits, self.lost = {}, [], {}, [], {}
-            self.start, self.finish = lf.start(self.rows), lf.end(self.rows, self.audio.length); self.lead, self.tail, *self.why = self.silence(shown, between, beats, one, draw)
+            self.start, self.finish = lf.start(self.rows), lf.end(self.rows, self.audio.length); self.lead, self.tail, *self.why = self.silence(shown, between, beats, draw)
             for n, rows in enumerate(shown):
                 first, last = self.when([rows[0], 0]) / 100, []
                 sung = counting.last_sung([c / 100 for r in shown[n - 1] for _, c in self.pieces(r)], first) if n else None
                 st = self.settings(n)
                 if st["count"]:
-                    last = counting.count_in(st, beats, one, first, sung)
+                    last = counting.count_in(st, beats, first, sung)
                     # on screen the count-in lights up later by the full-song shift, like the words; its sounds, below, keep the song's own times
                     out[n] = ([round((t + lag) * 100) for t in last], st["unit"])
-                    self.lost[n] = [round((t + lag) * 100) for t in counting.cut_off(st, beats, one, first, sung)]
+                    self.lost[n] = [round((t + lag) * 100) for t in counting.cut_off(st, beats, first, sung)]
                     if st["sound"] != "none": hits += [(t, st["sound"]) for t in last]
                 # in seconds, as counting works. Only the first screen is given time to be drawn, out of the silence added at the start
                 up.append(counting.appears(first, last, sung, up[-1] if n else None, None if st["appears"] is None else st["appears"] / 100, lag, self.top() / 100, 0 if n else draw))
                 if n:
                     # words of the screen before that light up less than 0.1 s before this one comes up, or after it: they are gone too soon
                     cut[n] = [(r, k) for r in shown[n - 1] for k, (_, at) in enumerate(self.pieces(r)) if at + self.lag + 10 > round(up[n] * 100)]
-            if lf.pitch(self.rows) is not None: hits.insert(0, (pitch.begins(lf.gap(self.rows), counting.heard(self.settings(0), beats, one, self.when([shown[0][0], 0]) / 100), self.top() / 100), pitch.hit(self.rows, self.app["default_pitch_pipe_volume"])))
+            if lf.pitch(self.rows) is not None: hits.insert(0, (pitch.begins(lf.gap(self.rows), counting.heard(self.settings(0), beats, self.when([shown[0][0], 0]) / 100), self.top() / 100), pitch.hit(self.rows, self.app["default_pitch_pipe_volume"])))
             self.counted = (key, (out, [round(t * 100) for t in up], cut, hits))
         return self.counted[1]
 
@@ -244,7 +244,7 @@ class Editor:
         found, up, least = self.in_view(key); job, has, _ = found.get((0, None), (None, 0, ""))
         return drawtime.room(has, up, self.measure(job), least) if job else 0
 
-    def silence(self, shown, between, beats, one, draw=0):
+    def silence(self, shown, between, beats, draw=0):
         """The silence the finished song gets, in hundredths, and what it is made of: (at the start, at the end, parts, parts), see build.silences(). draw: what room() gives."""
         about = self.project.about(); start = lf.start(self.rows); rows = lf.from_start(self.rows)       # as build reads them
         if start: beats = beats and [b - start / 100 for b in beats]
@@ -253,7 +253,7 @@ class Editor:
         own = lf.screen_rows(rows)
         # the lyrics as build wants them: screens of lines of words of syllables, each (text, time in seconds)
         times = [[[[(t, c / 100) for t, c in w] for w in rows[i][1]] for i in s] for s in shown]
-        pad, tail, *why = build.silences(times, {n: v for n, v in cards.items() if v}, [rows[own[n]][1] if n in own else lf.PLAIN for n in range(len(shown))], beats, one, self.lag / 100,
+        pad, tail, *why = build.silences(times, {n: v for n, v in cards.items() if v}, [rows[own[n]][1] if n in own else lf.PLAIN for n in range(len(shown))], beats, self.lag / 100,
                                    self.app["minimum_title_card_time"], self.app["minimum_outro_card_time"], (self.finish - start) / 100, draw, build.quiet(self.project, self.rows), lf.gap(self.rows))
         return round(pad * 100), round(tail * 100), *why
 
@@ -1256,7 +1256,7 @@ class Editor:
         An empty one shows as <None>, and some say why they do nothing as things are. The time is video time."""
         s = self.settings(n)
         return [s["name"] or pj.NONE, self.clock(self.appears(n)), f"{RED * bool(self.cut_off(n))}{s['count']} {s['unit']}{OFF}" if s["count"] else pj.NONE,
-                pj.NONE if not s["count"] else "beats, landing on the next downbeat" if s["unit"] == "beats" else "seconds, landing on the first word",
+                pj.NONE if not s["count"] else "beats, leading into the first word" if s["unit"] == "beats" else "seconds, landing on the first word",
                 (pj.NONE if s["sound"] == "none" else s["sound"]) + ("" if s["count"] or s["sound"] == "none" else " (but there is no count-in)"),
                 s["pin"] or (pj.NONE if self.pin_choices()[0] else f"{DIM}{pj.NONE}   {self.pin_choices()[1]}{OFF}")]
 

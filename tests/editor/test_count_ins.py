@@ -42,8 +42,8 @@ def test_a_typed_bpm():
     """The count-in goes by it, and still lands on the picked word. The finished files get the same beats."""
     e = start("[screen | count 4 beats]\n" + SONG, with_beats(), cards=False, downbeat={"word": "one", "time": 10.0}, bpm=60)
     assert e.count_ins()[0][0] == [600, 700, 800, 900], e.count_ins()
-    beats, one = build.on_the_beat(e.project)
-    assert abs(beats[one] - 10) < .001 and abs(beats[one - 1] - 9) < .001
+    beats = build.on_the_beat(e.project)
+    assert {9, 10} <= {round(b, 3) for b in beats}
 
 
 def test_a_count_in_without_a_card():
@@ -146,9 +146,11 @@ def test_a_word_between_two_beats():
     assert six(11.0, "10.20")[1] == [750, 800, 850, 900, 950, 1000]
 
 
-def test_a_word_on_the_downbeat_or_after_it():
-    assert six(10.0)[1] == [700, 750, 800, 850, 900, 950]
-    assert six(9.5)[1] == [650, 700, 750, 800, 850, 900]          # it still ends on the downbeat
+def test_the_count_goes_right_up_to_the_word():
+    """Wherever in the measure it is sung: no beat before it is left out."""
+    for one in (8.0, 8.5, 9.0, 9.5, 10.0):
+        assert six(one)[1] == [700, 750, 800, 850, 900, 950], one
+        assert six(one, "10.20")[1] == [750, 800, 850, 900, 950, 1000], one
 
 
 TOO_SOON = "The first 2 of 6 beats are cut off: they come too soon after 'la'. Ask for 4 or fewer, or check the timing of the words around it and the downbeat."

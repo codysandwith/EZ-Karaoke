@@ -322,7 +322,7 @@ SCHEMA = 2                  # how projects are stored now: the number after ez_k
 # It only goes up when something that was there already changes its meaning or its place. A new setting doesn't need it: older versions ignore it, and keep it
 # {number: what upgrades a project from that number to the next one}. Each gets the project's folder and what its project.yml says, and changes both.
 # project.yml is written after it, with the new number. Add one whenever SCHEMA goes up, and never change an old one
-def gap_to_click(words, screens, beats, one):
+def gap_to_click(words, screens, beats):
     """words.txt with its Pitch Pipe Gap counted up to the first click of the count-in, and not up to the first word. The note stays where it was.
     If it was still heard at the first click, it ends right there. screens: the text of the screens file that goes with it."""
     try: rows = lf.pinned(lf.join(words, screens))
@@ -330,18 +330,18 @@ def gap_to_click(words, screens, beats, one):
     shown, gap = lf.screens(rows)[0], lf.gap(rows)
     if gap is None: return words
     own = lf.screen_rows(rows); first = rows[shown[0][0]][1][0][0][1] / 100
-    gap = max(0, gap - round((first - counting.heard(rows[own[0]][1] if 0 in own else lf.PLAIN, beats, one, first)) * 100))
+    gap = max(0, gap - round((first - counting.heard(rows[own[0]][1] if 0 in own else lf.PLAIN, beats, first)) * 100))
     return re.sub(r"(\| pitch \S+ \| gap )[\d.]+", rf"\g<1>{gap / 100:.2f}", words, count=1)
 
 
 def gaps_to_click(folder, data):
     """1 -> 2: the Pitch Pipe Gap goes up to the first click, if the count-in has a sound. In all lyrics, and in their undo history."""
-    beats, one = every_beat(folder, data.get("bpm")), None; downbeat = data.get("downbeat") or data.get("the_one")
-    if beats and downbeat: beats, one = counting.line_up(beats, downbeat["time"])
+    beats = every_beat(folder, data.get("bpm")); downbeat = data.get("downbeat") or data.get("the_one")
+    if beats and downbeat: beats = counting.line_up(beats, downbeat["time"])
     for lyrics in (Lyrics(d) for d in (folder / "lyrics").glob("*") if d.is_dir()):
         if not lyrics.timed: continue
         words, screens = lyrics.read(); used = ((data.get("screens") or {}).get(lyrics.name) or {}).get("mp4" if data.get("make") == "mp4" else "mp3g")
-        def new(words, screens): return gap_to_click(words, screens.get(used) or next(iter(screens.values())), beats, one) if "| gap " in words and screens else words
+        def new(words, screens): return gap_to_click(words, screens.get(used) or next(iter(screens.values())), beats) if "| gap " in words and screens else words
         lyrics.save(new(words, screens), {})
         if lyrics.history.exists():
             history = json.loads(lyrics.history.read_text(encoding="utf-8"))
