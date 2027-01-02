@@ -15,7 +15,7 @@ import re
 import shutil
 import subprocess
 
-from ez_karaoke import app, covers, editor, lrclib, paths, project as pj
+from ez_karaoke import app, covers, editor, fit, lrclib, lrcred, paths, project as pj
 import pytest
 from ez_karaoke import setup, songinfo, speech, timing, ui
 from PIL import Image
@@ -23,7 +23,7 @@ from stage import CR, ESC, imported, press, tone
 
 LRC = "\n".join(f"[00:{a:02}.00]{w}" for a, w in ((1, "one two three"), (4, "four five six"), (7, "seven eight nine"), (10, "")))
 # What the tests put something else in the place of. It's all put back after each test.
-STAND_INS = ((app.log, "LOG"), (app, "LAST"), (app, "run"), (app, "view"), (paths, "GRAPHICS"), (paths, "MODELS"), (ui, "system_picker"), (ui, "view"), (lrclib, "search"), (songinfo, "look_up"), (covers, "search"), (covers, "cover"), (editor, "Audio"), (setup, "SETTINGS"),
+STAND_INS = ((app.log, "LOG"), (app, "LAST"), (app, "run"), (app, "view"), (paths, "GRAPHICS"), (paths, "MODELS"), (ui, "system_picker"), (ui, "view"), (lrclib, "search"), (lrcred, "search"), (fit, "find"), (songinfo, "look_up"), (covers, "search"), (covers, "cover"), (editor, "Audio"), (setup, "SETTINGS"),
              (timing, "score"), (timing, "time_words"), (timing, "find_beats"))
 
 
@@ -178,7 +178,9 @@ def uvr():
 
 @pytest.fixture
 def database():
-    """A stand-in for the lyrics database, and for the test of how well the lyrics fit."""
+    """A stand-in for the lyrics databases, and for the test of how well the lyrics fit. lrc.red has the same song as lrclib.net, with a time for every word, and another one without."""
+    timed = dict(lines=[[1, ["one", "two"]], [4, []], [4, ["three"]]], words=[dict(line=0, text="one", start=1, end=1.4), dict(line=0, text="two", start=1.5, end=2), dict(line=2, text="three", start=4, end=5)])
+    lrcred.search = lambda t, a, n, album: [] if t == "Nope" else [dict(id="A", album="Red", title="Made Up", artist="Nobody", length=24, timed=True, text="[0:01.00]one two\n[0:04.00]\n[0:04.00]three", words=timed), dict(id="B", album="", title="Made Up (demo)", artist="Nobody", length=24, timed=True, text=LRC, words=None)]
     lrclib.search = lambda t, a, n, album: [] if t == "Nope" else [dict(id=1, album="First", title="Made Up", artist="Nobody", length=24, timed=True, text=LRC), dict(id=2, album="", title="Made Up (live)", artist="Nobody", length=90, timed=False, text="other words")]
     timing.score = lambda vocals, raw, stop: 83.2
 

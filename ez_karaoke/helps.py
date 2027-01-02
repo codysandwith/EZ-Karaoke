@@ -132,13 +132,16 @@ Ultimate Vocal Remover splits the song in two: the vocals, which are used to tim
 - CTRL+C interrupts the splitting process""",
 
     "Lyric Importer": """\
-- Web looks the song up on lrclib.net, by the project's title and artist. Nothing else is sent.
+- Web looks the song up in the database you pick, by the project's title and artist. Nothing else is sent.
+- lrc.red has the time of every word for many songs. Those lyrics are timed as soon as you import them, so you can skip Auto-time Lyrics.
+- lrclib.net has times for the lines at most. Try it if lrc.red doesn't have your song, or has the wrong lyrics.
 - File copies a .txt or .lrc file into the project.
 
 Importing multiple times is safe, as all copies of lyrics are kept in the project, each with its own lyric timings. Importing a second time will automatically select this newest import as the one to use - this can be adjusted via the Raw Lyric File setting in Project Settings""",
 
     "Lyrics in the Database": """\
 - A match that is much longer or shorter than your song is probably another version, and may not fit.
+- With word times, the lyrics are timed as soon as you use them.
 - Line times say when each line starts. They help the Auto-timer, which also works without them.
 - "downloaded" means that these lyrics are already in the project.
 - An accuracy shows for the matches you have tested.
@@ -153,7 +156,7 @@ The first lines of these lyrics are displayed at the top, to ensure basic accura
 - Test Accuracy uses the speech model to compare the lyrics to what it detects in your split vocals - so long as the match is anywhere close (e.g. above 50%), you're probably ok.
 - Leaving this screen stops a test or a download. A stopped download starts over the next time.
 
-"Use these lyrics" brings them into the project.""",
+"Use these lyrics" brings them into the project. If they came with word times, the app moves those to fit your split vocals, and adds the screens, cards and count-ins. It tells you if it isn't sure that they fit. You can still run Auto-time Lyrics to time them again.""",
 
     "Lyric Auto-timer": """\
 The speech model listens to the split vocals and finds when every word is sung. The app then makes screens of up to four lines, and adds the cards and count-ins. Check the result in the Karaoke Editor.
